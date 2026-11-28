@@ -26,3 +26,27 @@ test('booking cannot inject price or select unavailable service', () => {
   assert.equal(normaliseBooking(base, defaultSettings).pricePence, 1500);
   assert.throws(() => normaliseBooking({ ...base, serviceId: 'hacked' }, defaultSettings));
 });
+
+
+test('Service mapping IDs are stored only in private settings', async () => {
+  const { publicSettings } = await import('../lib/core.mjs');
+  const settings = normaliseSettings({
+    ...defaultSettings,
+    allowedOrigins: ['https://example.com'],
+    services: [{
+      id: 'regular', name: 'Regular clean', pricePence: 500, cadence: 'four_weekly',
+      squeegeeServiceId: '11111111-1111-4111-8111-111111111111'
+    }]
+  });
+  assert.equal(settings.services[0].squeegeeServiceId, '11111111-1111-4111-8111-111111111111');
+  const publicForm = publicSettings(settings);
+  assert.equal(publicForm.services[0].squeegeeServiceId, undefined);
+  assert.equal(publicForm.allowedOrigins, undefined);
+  assert.equal(JSON.stringify(publicForm).includes('11111111-1111-4111-8111-111111111111'), false);
+  assert.equal(publicForm.services[0].pricePence, 500);
+});
+test('Rejects unsafe Squeegee service identifiers', () => {
+  assert.throws(() => normaliseSettings({
+    ...defaultSettings, services: [{ ...defaultSettings.services[0], squeegeeServiceId: '../private' }]
+  }), /Invalid Squeegee service mapping/);
+});
