@@ -1,0 +1,215 @@
+const el = (id) => document.getElementById(id);
+let client = null;
+let account = null;
+let businesses = [];
+let selectedId = null;
+let creating = false;
+
+function notice(message, bad = false) {
+  const node = el('notice');
+  node.textContent = message;
+  node.hidden = false;
+  node.classList.toggle('error', bad);
+}
+function clearNotice() { el('notice').hidden = true; }
+function show(panel) {
+  for (const id of ['setup-panel', 'auth-panel', 'workspace']) el(id).hidden = id !== panel;
+}
+function readSession() {
+  try { return JSON.parse(sessionStorage.getItem('bookingkit_session') || 'null'); }
+  catch { return null; }
+}
+function saveSession(data) {
+  account = {
+    access_token: data.access_token,
+    refresh_token: data.refresh_token,
+    expires_at: Date.now() + (data.expires_in || 3600) * 1000
+  };
+  sessionStorage.setItem('bookingkit_session', JSON.stringify(account));
+}
+function logOut() {
+  account = null;
+  sessionStorage.removeItem('bookingkit_session');
+  el('signout').hidden = true;
+  show('auth-panel');
+}
+async function authFetch(endpoint, body) {
+  const r = await fetch(client.supabaseUrl.replace(/\/$/, '') + '/auth/v1/' + endpoint, {
+    method: 'POST',
+    headers: { apikey: client.publishableKey, 'Content-Type': 'application/json' },
+    body: JSON.stringify(body)
+  });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.msg || data.error_description || data.message || 'Could not complete sign in');
+  return data;
+}
+async function accessToken() {
+  if (!account) throw new Error('Sign in first');
+  if (Date.now() > account.expires_at - 60000) {
+    if (!account.refresh_token) throw new Error('Session expired');
+    const refreshed = await authFetch('token?grant_type=refresh_token', { refresh_token: account.refresh_token });
+    saveSession(refreshed);
+  }
+  return account.access_token;
+}
+async function admin(method = 'GET', payload) {
+  const token = await accessToken();
+  const r = await fetch('/api/admin', {
+    method, headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+    body: payload ? JSON.stringify(payload) : undefined
+  });
+  const result = await r.json().catch(() => ({}));
+  if (r.status === 401) { logOut(); throw new Error('Your session expired. Please sign in again.'); }
+  if (!r.ok) throw new Error(result.error || 'An error occurred');
+  return result;
+}
+async function refresh() {
+  const result = await admin();
+  businesses = result.businesses || [];
+  selectedId = businesses.some(b => b.id === selectedId) ? selectedId : businesses[0]?.id || null;
+  render();
+}
+function formatMoney(p) { return (p / 100).toFixed(2); }
+function selected() { return businesses.find(b => b.id === selectedId); }
+function render() {
+  const picker = el('business-picker');
+  picker.replaceChildren();
+  businesses.forEach(b => {
+    const option = document.createElement('option');
+    option.value = b.id; option.textContent = b.name;
+    picker.append(option);
+  });
+  picker.value = selectedId || '';
+  el('business-editor').hidden = !selectedId;
+  el('empty-business').hidden = !!selectedId;
+  el('business-picker').disabled = !selectedId;
+  const b = selected();
+  if (!b) return;
+  const s = b.settings;
+  el('subscription-status').textContent = b.subscription.status.replace(/_/g, ' ');
+  el('subscription-detail').textContent = 'Server-side payment verification';
+  el('connection-status').textContent = b.connected ? 'Key securely stored' : 'Not connected';
+  el('disconnect-key').hidden = !b.connected;
+  el('form-heading').value = s.heading || '';
+  el('form-description').value = s.description || '';
+  el('form-accent').value = s.accent || '#16b8a6';
+  el('form-email-required').value = String(s.emailRequired !== false);
+  el('form-phone-required').checked = s.phoneRequired === true;
+  el('form-notes-enabled').checked = s.notesEnabled !== false;
+  el('form-services').value = (s.services || []).map(service =>
+    [service.id, service.name, formatMoney(service.pricePence), service.cadence].join(' | ')
+  ).join('\n');
+  el('form-domains').value = (s.allowedOrigins || []).join('\n');
+  const snippet = '<script async src="' + window.location.origin + '/embed.js" data-widget-id="' + b.public_id + '"></script>';
+  el('embed-code').textContent = snippet;
+  el('preview-frame').src = '/api/widget-frame?id=' + encodeURIComponent(b.public_id);
+}
+async function execute(payload, successText) {
+  clearNotice();
+  const result = await admin('POST', payload);
+  businesses = result.businesses || [];
+  selectedId = businesses.some(b => b.id === selectedId) ? selectedId : businesses[0]?.id || null;
+  render();
+  notice(successText);
+}
+el('auth-toggle').addEventListener('click', () => {
+  creating = !creating;
+  el('auth-heading').textContent = creating ? 'Get started.' : 'Welcome back.';
+  el('auth-submit').textContent = creating ? 'Create account' : 'Sign in';
+  el('auth-toggle').textContent = creating ? 'Already have an account? Sign in' : 'New here? Create an account';
+  el('auth-password').autocomplete = creating ? 'new-password' : 'current-password';
+});
+el('auth-form').addEventListener('submit', async (event) => {
+  event.preventDefault(); clearNotice();
+  const email = el('auth-email').value.trim();
+  const password = el('auth-password').value;
+  const button = el('auth-submit'); button.disabled = true;
+  try {
+    const result = await authFetch(creating ? 'signup' : 'token?grant_type=password', { email, password });
+    if (result.access_token) {
+      saveSession(result);
+      el('signout').hidden = false;
+      show('workspace'); await refresh();
+      notice('Signed in successfully');
+    } else {
+      notice('Account created. Check your email for a confirmation link, then sign in.');
+    }
+  } catch (error) { notice(error.message, true); }
+  finally { button.disabled = false; }
+});
+el('signout').addEventListener('click', logOut);
+el('business-picker').addEventListener('change', () => { selectedId = el('business-picker').value; render(); });
+el('add-business').addEventListener('click', () => {
+  el('business-editor').hidden = true; el('empty-business').hidden = false;
+  el('new-business-name').focus();
+});
+el('create-business-form').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const button = event.submitter; button.disabled = true;
+  try {
+    await execute({ action: 'create_business', name: el('new-business-name').value.trim() }, 'Business created');
+    el('new-business-name').value = '';
+  } catch (error) { notice(error.message, true); }
+  finally { button.disabled = false; }
+});
+el('settings-form').addEventListener('submit', async (event) => {
+  event.preventDefault(); const button = event.submitter; button.disabled = true;
+  try {
+    const lines = el('form-services').value.trim().split('\n').filter(Boolean);
+    const services = lines.map((line) => {
+      const [id, name, price, cadence] = line.split('|').map(x => x?.trim());
+      const amount = Number(price);
+      if (!id || !name || !Number.isFinite(amount) || amount < 0 || !['one_off', 'weekly', 'four_weekly'].includes(cadence)) {
+        throw new Error('Use ID | Name | Price | Frequency for every service');
+      }
+      return { id, name, pricePence: Math.round(amount * 100), cadence };
+    });
+    const settings = {
+      heading: el('form-heading').value, description: el('form-description').value,
+      accent: el('form-accent').value,
+      emailRequired: el('form-email-required').value === 'true',
+      phoneRequired: el('form-phone-required').checked,
+      notesEnabled: el('form-notes-enabled').checked,
+      services,
+      allowedOrigins: el('form-domains').value.split('\n').map(x => x.trim()).filter(Boolean)
+    };
+    await execute({ action: 'save_settings', businessId: selectedId, settings }, 'Form settings saved');
+  } catch (error) { notice(error.message, true); }
+  finally { button.disabled = false; }
+});
+el('key-form').addEventListener('submit', async (event) => {
+  event.preventDefault(); const button = event.submitter; button.disabled = true;
+  try {
+    await execute({ action: 'connect_squeegee', businessId: selectedId, apiKey: el('squeegee-key').value }, 'API key encrypted and stored (not yet verified)');
+    el('squeegee-key').value = '';
+  } catch (error) { notice(error.message, true); }
+  finally { button.disabled = false; }
+});
+el('disconnect-key').addEventListener('click', async () => {
+  if (!confirm('Disconnect the Squeegee API key for this business?')) return;
+  try { await execute({ action: 'disconnect_squeegee', businessId: selectedId }, 'Squeegee key disconnected'); }
+  catch (error) { notice(error.message, true); }
+});
+el('copy-embed').addEventListener('click', async () => {
+  try { await navigator.clipboard.writeText(el('embed-code').textContent); notice('Embed code copied'); }
+  catch { notice('Copy the embed code from the box above.'); }
+});
+async function initialize() {
+  try {
+    const r = await fetch('/api/client-config');
+    if (!r.ok) throw new Error('Not configured');
+    client = await r.json();
+    if (!client.configured) { el('setup-badge').textContent = 'Setup needed'; show('setup-panel'); return; }
+    el('setup-badge').textContent = 'Platform connected';
+    account = readSession();
+    if (account) {
+      el('signout').hidden = false;
+      show('workspace');
+      try { await refresh(); }
+      catch (error) { logOut(); notice(error.message, true); }
+    } else show('auth-panel');
+  } catch {
+    el('setup-badge').textContent = 'Setup needed'; show('setup-panel');
+  }
+}
+initialize();
