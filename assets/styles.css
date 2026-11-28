@@ -8,3 +8,10 @@
 #squeegee-mapping-list{border-top:1px solid #dae9e7;padding-top:14px;gap:12px}
 #squeegee-mapping-list label{font-size:12px;line-height:1.5}
 #squeegee-mapping-list select{margin-top:3px;min-height:43px}
+
+/* Read-only customer matching diagnostic: restrained responsive layout. */
+.match-preview-form{margin-top:18px;gap:13px}
+.match-preview-form label{font-size:12px;line-height:1.5}
+.match-preview-form input{min-height:43px}
+.match-result{margin-top:14px;padding:13px 15px;border-radius:10px;border:1px solid #b1dfd5;background:#f0faf7;color:#176d5f;font-size:13px;line-height:1.6}
+.match-result.error{border-color:#e6cead;background:#fff8ed;color:#805419}
