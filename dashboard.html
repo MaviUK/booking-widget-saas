@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Business dashboard · BookingKit</title><link rel="stylesheet" href="/assets/styles.css">
+</head>
+<body class="dash-body">
+  <header class="nav wrap"><a class="brand" href="/"><span class="brand-mark">B</span> BookingKit <span class="brand-suffix">BETA</span></a><nav><a href="/">← Back to website</a><button class="button button-small button-outline" id="signout" hidden>Sign out</button></nav></header>
+  <main class="wrap dashboard-layout">
+    <div class="dash-title"><div><span class="eyebrow">BUSINESS WORKSPACE</span><h1>Booking dashboard</h1><p>One place to configure your website booking form.</p></div><span id="setup-badge" class="status-pill">Checking setup…</span></div>
+    <div id="notice" class="notice" role="status" hidden></div>
+    <section id="setup-panel" class="panel" hidden><h2>Connect your new database</h2><p>Your independent Netlify site is ready for a fresh Supabase project. Set the four server environment variables in the repository README, then redeploy. No existing NI Bin Guy data will be used.</p></section>
+    <section id="auth-panel" class="auth-shell panel" hidden>
+      <div class="auth-side"><span class="eyebrow">YOUR ACCOUNT</span><h2 id="auth-heading">Welcome back.</h2><p>Secure access to your booking forms and business settings.</p><div class="auth-art">✦</div></div>
+      <form id="auth-form" class="auth-fields">
+        <label>Email address<input id="auth-email" type="email" autocomplete="email" required placeholder="you@business.com"></label>
+        <label>Password<input id="auth-password" type="password" minlength="8" autocomplete="current-password" required placeholder="At least 8 characters"></label>
+        <button class="button button-primary" type="submit" id="auth-submit">Sign in</button>
+        <button type="button" id="auth-toggle" class="link-button">New here? Create an account</button>
+      </form>
+    </section>
+    <section id="workspace" hidden>
+      <div class="business-bar panel">
+        <div><label for="business-picker">Your business</label><select id="business-picker"></select></div>
+        <button class="button button-outline" id="add-business">+ Add a business</button>
+      </div>
+      <section id="empty-business" class="panel" hidden><div class="empty-graphic">✦</div><h2>Let's create your first form.</h2><p>Start with your business name. You can change everything else afterwards.</p><form id="create-business-form" class="inline-form"><input id="new-business-name" placeholder="Your business name" maxlength="100" minlength="2" required><button type="submit" class="button button-primary">Create business</button></form></section>
+      <div id="business-editor" hidden>
+        <div class="stats-grid">
+          <div class="stat-card"><small>Subscription</small><strong id="subscription-status">Not activated</strong><span id="subscription-detail">Stripe connection to follow</span></div>
+          <div class="stat-card"><small>Squeegee</small><strong id="connection-status">Not connected</strong><span>Credentials stored privately</span></div>
+          <div class="stat-card"><small>Booking form</small><strong>Embed ready</strong><span>Save your design below</span></div>
+        </div>
+        <div class="edit-grid">
+          <section class="panel"><div class="panel-heading"><span class="panel-icon">✎</span><div><h2>Form designer</h2><p>Choose what customers see.</p></div></div>
+            <form id="settings-form" class="field-stack">
+              <label>Form headline<input id="form-heading" maxlength="90" required></label>
+              <label>Introduction<textarea id="form-description" rows="2" maxlength="200"></textarea></label>
+              <div class="field-row"><label>Accent colour<input id="form-accent" type="color"></label><label>Contact details<select id="form-email-required"><option value="true">Email required</option><option value="false">Email optional</option></select></label></div>
+              <label class="check"><input id="form-phone-required" type="checkbox"> Phone number required</label>
+              <label class="check"><input id="form-notes-enabled" type="checkbox"> Allow customers to add notes</label>
+              <label>Services and pricing <small>One per line: ID | Name | Price in pounds | Frequency</small><textarea id="form-services" rows="5" spellcheck="false" placeholder="standard | Standard clean | 15 | one_off"></textarea></label>
+              <p class="hint">Frequency options: <code>one_off</code>, <code>weekly</code>, <code>four_weekly</code></p>
+              <label>Approved website addresses <small>One HTTPS website origin per line</small><textarea id="form-domains" rows="3" placeholder="https://yourbusiness.co.uk"></textarea></label>
+              <button type="submit" class="button button-primary">Save form settings</button>
+            </form>
+          </section>
+          <div class="side-panels">
+            <section class="panel"><div class="panel-heading"><span class="panel-icon">⇄</span><div><h2>Connect Squeegee</h2><p>Use your own Squeegee API key.</p></div></div>
+              <form id="key-form" class="field-stack"><label>API key<input id="squeegee-key" type="password" autocomplete="off" placeholder="Enter your Squeegee API key" required></label><button class="button button-outline" type="submit">Save encrypted key</button></form>
+              <button id="disconnect-key" class="link-button danger" hidden>Disconnect current key</button>
+              <p class="hint">Your key is encrypted and never added to the embed code. Saving a key does not verify Squeegee API access or activate live bookings.</p>
+            </section>
+            <section class="panel"><div class="panel-heading"><span class="panel-icon">〈/〉</span><div><h2>Embed code</h2><p>Paste into your existing website.</p></div></div>
+              <pre class="embed-code"><code id="embed-code"></code></pre><button id="copy-embed" class="button button-outline">Copy embed code</button>
+              <p class="hint">Add your domain to the approved websites list first. Subscription checks occur on every booking, not just when this code loads.</p>
+            </section>
+            <section class="panel"><div class="panel-heading"><span class="panel-icon">◎</span><div><h2>Subscription</h2><p>Billing connection coming next.</p></div></div><p class="hint">Stripe will be connected through an entirely separate account. Forms remain in preview-only mode until billing and the Squeegee adapter are activated.</p></section>
+          </div>
+        </div>
+        <section class="panel preview-panel"><div class="panel-heading"><span class="panel-icon">▣</span><div><h2>Live form preview</h2><p>This is how the form will look when embedded.</p></div></div><iframe id="preview-frame" title="Booking form preview" class="preview-frame"></iframe></section>
+      </div>
+    </section>
+  </main>
+  <script type="module" src="/assets/dashboard.js"></script>
+</body>
+</html>
