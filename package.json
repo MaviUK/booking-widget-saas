@@ -3,6 +3,6 @@
   "private": true,
   "type": "module",
   "version": "0.1.0",
-  "scripts": { "test": "node --test" },
+  "scripts": { "build": "node scripts/build.mjs", "test": "node --test" },
   "engines": { "node": ">=20" }
 }
