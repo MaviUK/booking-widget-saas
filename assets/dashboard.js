@@ -111,8 +111,23 @@ function render() {
   const s = b.settings;
   el('subscription-status').textContent = b.subscription.status.replace(/_/g, ' ');
   el('subscription-detail').textContent = 'Server-side payment verification';
-  el('connection-status').textContent = b.connected ? 'Key securely stored' : 'Not connected';
+  const connectionLabels = {
+    verified: 'API access verified',
+    failed: 'Connection test failed',
+    untested: 'Key securely stored'
+  };
+  el('connection-status').textContent = b.connected
+    ? (connectionLabels[b.verificationStatus] || 'Key securely stored')
+    : 'Not connected';
   el('disconnect-key').hidden = !b.connected;
+  el('test-squeegee').hidden = !b.connected;
+  el('squeegee-test-status').textContent = !b.connected
+    ? 'Save a key to enable read-only verification.'
+    : b.verificationStatus === 'verified' && b.verifiedAt
+      ? 'Last tested: ' + new Date(b.verifiedAt).toLocaleString() + ' (read-only; live bookings disabled)'
+      : b.verificationStatus === 'failed'
+        ? 'Last API check failed. You can retry after checking Squeegee permissions.'
+        : 'Your API key is stored. Test access before attempting a booking.';
   el('form-heading').value = s.heading || '';
   el('form-description').value = s.description || '';
   el('form-accent').value = s.accent || '#16b8a6';
@@ -210,6 +225,23 @@ el('key-form').addEventListener('submit', async (event) => {
     el('squeegee-key').value = '';
   } catch (error) { notice(error.message, true); }
   finally { button.disabled = false; }
+});
+el('test-squeegee').addEventListener('click', async () => {
+  const button = el('test-squeegee');
+  button.disabled = true;
+  button.textContent = 'Checking Squeegee…';
+  clearNotice();
+  try {
+    const result = await admin('POST', { action: 'test_squeegee', businessId: selectedId });
+    await refresh();
+    notice('Squeegee API access verified. Found ' + result.serviceCount + ' available services. No customer or job records were changed.');
+  } catch (error) {
+    try { await refresh(); } catch { /* original error stays visible */ }
+    notice(error.message, true);
+  } finally {
+    button.disabled = false;
+    button.textContent = 'Test Squeegee connection (read only)';
+  }
 });
 el('disconnect-key').addEventListener('click', async () => {
   if (!confirm('Disconnect the Squeegee API key for this business?')) return;
