@@ -11,12 +11,31 @@
     <div id="notice" class="notice" role="status" hidden></div>
     <section id="setup-panel" class="panel" hidden><h2>Connect your new database</h2><p>Your independent Netlify site is ready for a fresh Supabase project. Set the four server environment variables in the repository README, then redeploy. No existing NI Bin Guy data will be used.</p></section>
     <section id="auth-panel" class="auth-shell panel" hidden>
-      <div class="auth-side"><span class="eyebrow">YOUR ACCOUNT</span><h2 id="auth-heading">Welcome back.</h2><p>Secure access to your booking forms and business settings.</p><div class="auth-art">✦</div></div>
+      <div class="auth-side"><span class="eyebrow">YOUR ACCOUNT</span><h2 id="auth-heading">Welcome back.</h2><p id="auth-caption">Secure access to your booking forms and business settings.</p><div class="auth-art">✦</div></div>
       <form id="auth-form" class="auth-fields">
         <label>Email address<input id="auth-email" type="email" autocomplete="email" required placeholder="you@business.com"></label>
         <label>Password<input id="auth-password" type="password" minlength="8" autocomplete="current-password" required placeholder="At least 8 characters"></label>
         <button class="button button-primary" type="submit" id="auth-submit">Sign in</button>
+        <button type="button" id="forgot-password" class="link-button">Forgot your password?</button>
         <button type="button" id="auth-toggle" class="link-button">New here? Create an account</button>
+      </form>
+      <form id="forgot-form" class="auth-fields" hidden>
+        <label>Email address
+          <input id="forgot-email" type="email" autocomplete="email" required placeholder="you@business.com">
+        </label>
+        <p class="hint">We'll email you a secure link to choose a new password. Check your spam folder if it doesn't arrive.</p>
+        <button id="forgot-submit" type="submit" class="button button-primary">Send reset link</button>
+        <button id="forgot-back" type="button" class="link-button">Back to sign in</button>
+      </form>
+      <form id="reset-form" class="auth-fields" hidden>
+        <label>New password
+          <input id="reset-password" type="password" autocomplete="new-password" minlength="10" maxlength="256" required placeholder="At least 10 characters">
+        </label>
+        <label>Confirm new password
+          <input id="reset-confirm" type="password" autocomplete="new-password" minlength="10" maxlength="256" required placeholder="Repeat your new password">
+        </label>
+        <button id="reset-submit" type="submit" class="button button-primary">Save new password</button>
+        <p class="hint">After resetting, sign in again using your new password.</p>
       </form>
     </section>
     <section id="workspace" hidden>
@@ -85,6 +104,6 @@
       </div>
     </section>
   </main>
-  <script type="module" src="/assets/dashboard.js?v=customer-match-20261128"></script>
+  <script type="module" src="/assets/dashboard.js?v=password-recovery-20261128"></script>
 </body>
 </html>
