@@ -27,6 +27,29 @@ function saveSession(data) {
   };
   sessionStorage.setItem('bookingkit_session', JSON.stringify(account));
 }
+function processEmailConfirmation() {
+  const hash = new URLSearchParams(window.location.hash.slice(1));
+  const access_token = hash.get('access_token');
+  const refresh_token = hash.get('refresh_token');
+  const error = hash.get('error_description') || hash.get('error');
+  if (!access_token && !error) return false;
+  // Remove the sensitive session tokens from the address bar immediately.
+  window.history.replaceState(null, '', window.location.pathname + window.location.search);
+  if (error) {
+    notice('Email confirmation failed: ' + error, true);
+    return false;
+  }
+  if (!refresh_token) {
+    notice('Email confirmation was incomplete. Please sign in.', true);
+    return false;
+  }
+  saveSession({
+    access_token,
+    refresh_token,
+    expires_in: Number(hash.get('expires_in')) || 3600
+  });
+  return true;
+}
 function logOut() {
   account = null;
   sessionStorage.removeItem('bookingkit_session');
@@ -125,7 +148,10 @@ el('auth-form').addEventListener('submit', async (event) => {
   const password = el('auth-password').value;
   const button = el('auth-submit'); button.disabled = true;
   try {
-    const result = await authFetch(creating ? 'signup' : 'token?grant_type=password', { email, password });
+    const authEndpoint = creating
+      ? 'signup?redirect_to=' + encodeURIComponent(window.location.origin + '/dashboard.html')
+      : 'token?grant_type=password';
+    const result = await authFetch(authEndpoint, { email, password });
     if (result.access_token) {
       saveSession(result);
       el('signout').hidden = false;
@@ -201,7 +227,8 @@ async function initialize() {
     client = await r.json();
     if (!client.configured) { el('setup-badge').textContent = 'Setup needed'; show('setup-panel'); return; }
     el('setup-badge').textContent = 'Platform connected';
-    account = readSession();
+    const confirmed = processEmailConfirmation();
+    if (!confirmed) account = readSession();
     if (account) {
       el('signout').hidden = false;
       show('workspace');
