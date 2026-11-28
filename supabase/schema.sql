@@ -74,3 +74,21 @@ revoke all on public.businesses, public.form_settings, public.subscriptions, pub
   from anon, authenticated;
 grant select on public.businesses, public.form_settings, public.booking_requests to authenticated;
 -- service_role bypasses RLS; protect its key in Netlify Functions environment variables only.
+
+-- Single, permanent owner-supervised Squeegee test-job claim per business.
+-- Do not clear these rows to retry an uncertain real Squeegee POST.
+create table if not exists public.supervised_test_jobs (
+  business_id uuid primary key references public.businesses(id) on delete cascade,
+  attempt_id uuid not null unique default gen_random_uuid(),
+  service_id text not null,
+  scheduled_date date not null, -- PROPOSED date for audit, NOT sent to Squeegee
+  status text not null default 'reserved'
+    check (status in ('reserved', 'post_attempted', 'verified', 'uncertain')),
+  external_job_id text,
+  failure_code text,
+  created_at timestamptz not null default now(),
+  attempted_at timestamptz,
+  updated_at timestamptz not null default now()
+);
+alter table public.supervised_test_jobs enable row level security;
+revoke all on public.supervised_test_jobs from anon, authenticated;
