@@ -65,3 +65,38 @@ test('Handles timeout and connection errors without leaking credentials', async 
     (error) => error.code === 'UNAVAILABLE' && !error.message.includes(sampleKey)
   );
 });
+
+
+test('Service catalog returns only safe ID/label pairs from a GET request', async () => {
+  const { getSqueegeeServices } = await import('../lib/squeegee.mjs');
+  const result = await getSqueegeeServices(sampleKey, async (url, options) => {
+    assert.equal(url, 'https://api02.sqgee.com/api/v3/public/services');
+    assert.equal(options.method, 'GET');
+    return { ok: true, status: 200, json: async () => ({
+      success: true,
+      data: [
+        { id: '11111111-1111-4111-8111-111111111111', description: 'Blue', customer: { name: 'Private' } },
+        { id: '22222222-2222-4222-8222-222222222222', description: 'Black', apiKey: 'private' },
+        { id: '11111111-1111-4111-8111-111111111111', description: 'Duplicate' }
+      ]
+    }) };
+  });
+  assert.deepEqual(result, [
+    { id: '22222222-2222-4222-8222-222222222222', description: 'Black' },
+    { id: '11111111-1111-4111-8111-111111111111', description: 'Blue' }
+  ]);
+  assert.equal(JSON.stringify(result).includes('Private'), false);
+  assert.equal(JSON.stringify(result).includes('apiKey'), false);
+});
+
+test('Service catalog rejects upstream response missing usable identifiers', async () => {
+  const { getSqueegeeServices } = await import('../lib/squeegee.mjs');
+  await assert.rejects(
+    getSqueegeeServices(sampleKey, async () => ({
+      ok: true, status: 200, json: async () => ({
+        success: true, data: [{ description: 'No id', secret: 'not returned' }]
+      })
+    })),
+    (error) => error.code === 'INVALID_SERVICES'
+  );
+});
