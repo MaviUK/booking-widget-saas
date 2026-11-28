@@ -1,4 +1,4 @@
-import { errorResponse, getPublicBusiness, response } from './_shared.mjs';
+import { errorResponse, getPublicBusiness, response } from '../../lib/server.mjs';
 export default async (req) => {
   try {
     const id = new URL(req.url).searchParams.get('id');
