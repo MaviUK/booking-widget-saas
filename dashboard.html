@@ -41,6 +41,13 @@
               <label class="check"><input id="form-notes-enabled" type="checkbox"> Allow customers to add notes</label>
               <label>Services and pricing <small>One per line: ID | Name | Price in pounds | Frequency</small><textarea id="form-services" rows="5" spellcheck="false" placeholder="standard | Standard clean | 15 | one_off"></textarea></label>
               <p class="hint">Frequency options: <code>one_off</code>, <code>weekly</code>, <code>four_weekly</code></p>
+              <div class="mapping-block">
+                <h3>Match services to Squeegee</h3>
+                <p class="hint">Choose the corresponding Squeegee service for each booking option. No bookings are created during setup.</p>
+                <button id="load-squeegee-services" type="button" class="button button-outline">Load Squeegee services (read only)</button>
+                <p class="hint" id="service-mapping-state">Verify your API connection first.</p>
+                <div id="squeegee-mapping-list" class="field-stack" hidden></div>
+              </div>
               <label>Approved website addresses <small>One HTTPS website origin per line</small><textarea id="form-domains" rows="3" placeholder="https://yourbusiness.co.uk"></textarea></label>
               <button type="submit" class="button button-primary">Save form settings</button>
             </form>
@@ -64,6 +71,6 @@
       </div>
     </section>
   </main>
-  <script type="module" src="/assets/dashboard.js?v=squeegee-test-20261128"></script>
+  <script type="module" src="/assets/dashboard.js?v=squeegee-services-20261128"></script>
 </body>
 </html>
