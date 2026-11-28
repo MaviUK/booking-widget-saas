@@ -232,6 +232,7 @@ function render() {
         : 'Your API key is stored. Test access before attempting a booking.';
   const matchReady = b.connected && b.verificationStatus === 'verified';
   el('match-preview-button').disabled = !matchReady;
+  el('booking-dry-run-button').disabled = !matchReady;
   el('match-availability').textContent = matchReady
     ? 'Read-only checks are available. No customer information will be stored.'
     : 'Verify your Squeegee API key before checking customers.';
@@ -252,6 +253,7 @@ function render() {
   if ([...servicePicker.options].some(option => option.value === priorService)) {
     servicePicker.value = priorService;
   }
+  el('booking-dry-run-button').disabled = !matchReady || !servicePicker.value;
   el('form-heading').value = s.heading || '';
   el('form-description').value = s.description || '';
   el('form-accent').value = s.accent || '#16b8a6';
@@ -403,6 +405,7 @@ el('business-picker').addEventListener('change', () => {
   catalogBusinessId = null;
   el('customer-match-form').reset();
   el('customer-match-result').hidden = true;
+  el('booking-dry-run-result').hidden = true;
   render();
 });
 el('add-business').addEventListener('click', () => {
@@ -522,6 +525,97 @@ const matchReasons = {
   unexpected_empty_page: 'Squeegee returned an empty page while reporting more customers.',
   too_many_candidates: 'Too many possible matches to classify safely.'
 };
+el('match-service').addEventListener('change', () => {
+  const b = selected();
+  el('booking-dry-run-button').disabled =
+    !(b?.connected && b?.verificationStatus === 'verified' && el('match-service').value);
+  el('booking-dry-run-result').hidden = true;
+});
+
+const dryRunWarnings = {
+  customer_match_not_confirmed: 'Customer identity has not been safely confirmed.',
+  existing_service_duplicate: 'The selected Squeegee service already exists on this customer.',
+  existing_jobs_unverified: 'Existing customer jobs could not be verified.',
+  other_service_variants_not_checked: 'Other service types or recurring plans may still overlap.',
+  date_and_round_not_independently_verified: 'Date and cleaning round must be independently verified.',
+  no_atomic_booking_reservation: 'Duplicate-proof booking reservation is not enabled yet.',
+  subscription_not_active: 'The business subscription is not active.',
+  squeegee_booking_writes_disabled: 'Automatic Squeegee writes remain disabled.'
+};
+
+el('booking-dry-run-button').addEventListener('click', async () => {
+  const button = el('booking-dry-run-button');
+  const businessId = selectedId;
+  const serviceId = el('match-service').value;
+  const scheduledDate = el('dry-run-date').value;
+  const resultBox = el('booking-dry-run-result');
+  resultBox.hidden = false;
+  resultBox.classList.remove('error');
+  if (!serviceId || !scheduledDate) {
+    resultBox.textContent = 'Choose a mapped service and a proposed first cleaning date to run a preview.';
+    resultBox.classList.add('error');
+    return;
+  }
+  button.disabled = true;
+  button.textContent = 'Running read-only checks…';
+  resultBox.textContent = 'Running a private dry run. This will not create or modify any Squeegee records.';
+  try {
+    const token = await accessToken();
+    const booking = {
+      customerName: el('match-name').value.trim(),
+      addressLine: el('match-address').value.trim(),
+      postcode: el('match-postcode').value.trim(),
+      email: el('match-email').value.trim(),
+      phone: el('match-phone').value.trim(),
+      serviceId
+    };
+    const r = await fetch('/api/booking-dry-run', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+      body: JSON.stringify({ businessId, booking, scheduledDate }),
+      cache: 'no-store'
+    });
+    const data = await r.json().catch(() => ({}));
+    if (r.status === 401) {
+      logOut();
+      throw new Error('Your login expired. Please sign in again.');
+    }
+    if (!r.ok || data.simulationOnly !== true || data.approvedToWrite !== false) {
+      throw new Error(data.error || 'Dry run could not be completed safely.');
+    }
+    if (selectedId !== businessId) return;
+    const money = new Intl.NumberFormat('en-GB', { style: 'currency', currency: 'GBP' })
+      .format(data.service.pricePence / 100);
+    const frequency = data.service.frequencyType === 'adhoc'
+      ? 'One-off' : 'Every ' + data.service.frequencyInterval + ' week(s)';
+    const warnings = (data.warnings || [])
+      .map(code => dryRunWarnings[code] || 'An additional check is required.');
+    resultBox.classList.toggle('error', data.status !== 'review_required');
+    resultBox.textContent = [
+      'DRY RUN ONLY — NO BOOKING CREATED',
+      'Website service: ' + data.service.name,
+      'Verified price: ' + money,
+      'Frequency: ' + frequency,
+      'Proposed initial date: ' + data.service.firstAppointmentDate,
+      'Customer result: ' + data.match.status,
+      'Job check: ' + data.match.jobCheck,
+      'Pages scanned: ' + data.match.pagesScanned,
+      '',
+      data.status === 'review_required'
+        ? 'Result: customer and exact service checked; manual approval and safety checks are still required.'
+        : 'Result: held — resolve the issues before a supervised booking test.',
+      ...warnings.map(w => '• ' + w)
+    ].join('\n');
+  } catch (error) {
+    resultBox.classList.add('error');
+    resultBox.textContent = error.message || 'The dry run was unavailable.';
+  } finally {
+    button.textContent = 'Run booking dry run';
+    const b = selected();
+    button.disabled = !(b?.connected && b?.verificationStatus === 'verified' && el('match-service').value);
+  }
+});
+
 el('customer-match-form').addEventListener('submit', async (event) => {
   event.preventDefault();
   const button = el('match-preview-button');
