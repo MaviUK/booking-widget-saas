@@ -1,3 +1,4 @@
+import { publicSettings } from '../../lib/core.mjs';
 import { connectorReady } from '../../lib/squeegee.mjs';
 import { errorResponse, getPublicBusiness, response } from '../../lib/server.mjs';
 export default async (req) => {
@@ -7,7 +8,7 @@ export default async (req) => {
     if (!tenant) return response({ error: 'Form not found' }, 404);
     return response({
       businessName: tenant.business.name,
-      settings: tenant.settings,
+      settings: publicSettings(tenant.settings),
       available: tenant.entitlement && tenant.connected && connectorReady
     });
   } catch (error) { return errorResponse(error); }
