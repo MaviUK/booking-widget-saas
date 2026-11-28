@@ -60,6 +60,20 @@
               <button id="disconnect-key" class="link-button danger" hidden>Disconnect current key</button>
               <p class="hint">The connection test only reads the Squeegee services list. It does not access customers, create jobs or enable bookings. Your key is never shared with the browser.</p>
             </section>
+            <section class="panel">
+              <div class="panel-heading"><span class="panel-icon">⌕</span><div><h2>Test customer matching</h2><p>Read-only check for an existing Squeegee customer.</p></div></div>
+              <p class="hint">Use a customer record you are authorised to access. This checks an address and contact details without creating or changing anything. No customer details are saved or shown in the result.</p>
+              <form id="customer-match-form" class="field-stack match-preview-form">
+                <label>Full customer name<input id="match-name" type="text" maxlength="100" autocomplete="off" required placeholder="Name already in Squeegee"></label>
+                <label>Address including house number<input id="match-address" type="text" maxlength="200" autocomplete="off" required placeholder="12 Example Street"></label>
+                <label>Postcode<input id="match-postcode" type="text" maxlength="24" autocomplete="off" required placeholder="BT20 1AB"></label>
+                <label>Email (optional if phone entered)<input id="match-email" type="email" maxlength="180" autocomplete="off" placeholder="customer@example.com"></label>
+                <label>Phone (optional if email entered)<input id="match-phone" type="tel" maxlength="35" autocomplete="off" placeholder="07..."></label>
+                <button type="submit" class="button button-outline" id="match-preview-button" disabled>Check existing customer (read only)</button>
+              </form>
+              <p class="hint" id="match-availability">Verify Squeegee access first.</p>
+              <div class="match-result" id="customer-match-result" role="status" aria-live="polite" hidden></div>
+            </section>
             <section class="panel"><div class="panel-heading"><span class="panel-icon">〈/〉</span><div><h2>Embed code</h2><p>Paste into your existing website.</p></div></div>
               <pre class="embed-code"><code id="embed-code"></code></pre><button id="copy-embed" class="button button-outline">Copy embed code</button>
               <p class="hint">Add your domain to the approved websites list first. Subscription checks occur on every booking, not just when this code loads.</p>
@@ -71,6 +85,6 @@
       </div>
     </section>
   </main>
-  <script type="module" src="/assets/dashboard.js?v=squeegee-services-20261128"></script>
+  <script type="module" src="/assets/dashboard.js?v=customer-match-20261128"></script>
 </body>
 </html>
