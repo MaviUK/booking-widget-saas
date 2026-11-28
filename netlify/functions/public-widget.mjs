@@ -1,3 +1,4 @@
+import { connectorReady } from '../../lib/squeegee.mjs';
 import { errorResponse, getPublicBusiness, response } from '../../lib/server.mjs';
 export default async (req) => {
   try {
@@ -7,7 +8,7 @@ export default async (req) => {
     return response({
       businessName: tenant.business.name,
       settings: tenant.settings,
-      available: tenant.entitlement && tenant.connected
+      available: tenant.entitlement && tenant.connected && connectorReady
     });
   } catch (error) { return errorResponse(error); }
 };
