@@ -127,3 +127,52 @@ test('uncertain customer match never attempts detail lookup', async () => {
   assert.equal(result.jobCheck, undefined);
   assert.equal(calls, 1);
 });
+
+
+test('private confirmed customer hook runs only after unique zero-duplicate match', async () => {
+  let capturedId = null;
+  const calls = [];
+  const request = async (url, opts) => {
+    assert.equal(opts.method, 'GET');
+    const pathname = new URL(url).pathname;
+    calls.push(pathname);
+    if (pathname.endsWith('/customers')) {
+      return { ok: true, json: async () => ({ success: true, data: {
+        customers: [{ ...customer, jobs: undefined }],
+        hasMore: false, page: 1
+      }}) };
+    }
+    return { ok: true, json: async () => ({ success: true, data: {
+      ...customer, jobs: []
+    }}) };
+  };
+  const result = await previewCustomerMatch('test-key', lookup, request, {
+    mappedServiceId: selectedId, onConfirmedCustomer: id => { capturedId = id; }
+  });
+  assert.equal(result.status, 'matched');
+  assert.equal(result.jobCheck.status, 'no_exact_duplicate');
+  assert.equal(result.jobCheck.jobsInspected, 0);
+  assert.equal(capturedId, customerId);
+  assert.equal(JSON.stringify(result).includes(customerId), false);
+  assert.deepEqual(calls, [
+    '/api/v3/public/customers',
+    '/api/v3/public/customers/' + customerId
+  ]);
+});
+
+test('private hook never runs for a customer with existing mapped service', async () => {
+  let called = false;
+  const request = async url => {
+    if (new URL(url).pathname.endsWith('/customers')) {
+      return { ok: true, json: async () => ({ success: true, data: {
+        customers: [{ ...customer, jobs: undefined }], hasMore: false, page: 1
+      }}) };
+    }
+    return details();
+  };
+  const result = await previewCustomerMatch('test-key', lookup, request, {
+    mappedServiceId: selectedId, onConfirmedCustomer: () => { called = true; }
+  });
+  assert.equal(result.jobCheck.status, 'duplicate');
+  assert.equal(called, false);
+});
