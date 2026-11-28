@@ -105,6 +105,16 @@
               <p class="hint" id="match-availability">Verify Squeegee access first.</p>
               <div class="match-result" id="customer-match-result" role="status" aria-live="polite" hidden></div>
               <div class="match-result" id="booking-dry-run-result" role="status" aria-live="polite" hidden></div>
+              <div class="supervised-test-block">
+                <h3>One-time Squeegee test job</h3>
+                <p class="hint">Owner only. Uses the matched existing customer and selected mapped one-off service above. The test creates ONE REAL, £0, UNSCHEDULED Squeegee job, clearly marked DO NOT VISIT / CLEAN / INVOICE. Your proposed date is NOT sent to Squeegee. It could still trigger Squeegee notifications; check your account settings. No automatic retry is possible.</p>
+                <label class="check"><input id="test-job-ack" type="checkbox"> I understand this adds a real job to the connected Squeegee account, without an appointment or charge.</label>
+                <label>Type CREATE UNSCHEDULED TEST JOB to authorise
+                  <input id="test-job-confirmation" type="text" autocomplete="off" spellcheck="false" placeholder="CREATE UNSCHEDULED TEST JOB">
+                </label>
+                <button type="button" class="button button-outline" id="send-test-job" disabled>Send one £0 unscheduled test job</button>
+                <div class="match-result" id="test-job-result" role="status" aria-live="polite" hidden></div>
+              </div>
             </section>
             <section class="panel"><div class="panel-heading"><span class="panel-icon">〈/〉</span><div><h2>Embed code</h2><p>Paste into your existing website.</p></div></div>
               <pre class="embed-code"><code id="embed-code"></code></pre><button id="copy-embed" class="button button-outline">Copy embed code</button>
@@ -117,6 +127,6 @@
       </div>
     </section>
   </main>
-  <script type="module" src="/assets/dashboard.js?v=booking-diagnostic-20261128"></script>
+  <script type="module" src="/assets/dashboard.js?v=one-shot-test-job-20261128"></script>
 </body>
 </html>
