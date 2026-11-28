@@ -31,8 +31,23 @@ export default async function handler(req) {
     if (!keys?.length || keys[0].verification_status !== 'verified') {
       return response({ error: 'Please verify the Squeegee API key first.' }, 422);
     }
+    let mappedServiceId = null;
+    if (body.serviceId !== undefined && body.serviceId !== null && body.serviceId !== '') {
+      if (typeof body.serviceId !== 'string' || !/^[a-z0-9-]{1,40}$/.test(body.serviceId)) {
+        return response({ error: 'Invalid service choice.' }, 400);
+      }
+      const formRows = await db('/form_settings?business_id=eq.' + business.id + '&select=settings');
+      const service = formRows?.[0]?.settings?.services?.find(s => s.id === body.serviceId);
+      if (!service) return response({ error: 'Choose a configured website service.' }, 422);
+      if (!/^[0-9a-f-]{36}$/i.test(service.squeegeeServiceId || '')) {
+        return response({ error: 'Map this website service to a Squeegee service first.' }, 422);
+      }
+      mappedServiceId = service.squeegeeServiceId;
+    }
     const key = await decrypt(keys[0]);
-    const result = await previewCustomerMatch(key, lookup);
+    const result = await previewCustomerMatch(
+      key, lookup, fetch, mappedServiceId ? { mappedServiceId } : {}
+    );
     return response(result);
   } catch (error) {
     if (error instanceof CustomerLookupError) return response({ error: error.message }, 422);
