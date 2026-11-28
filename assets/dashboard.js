@@ -235,6 +235,23 @@ function render() {
   el('match-availability').textContent = matchReady
     ? 'Read-only checks are available. No customer information will be stored.'
     : 'Verify your Squeegee API key before checking customers.';
+  const servicePicker = el('match-service');
+  const priorService = servicePicker.value;
+  servicePicker.replaceChildren();
+  const none = document.createElement('option');
+  none.value = '';
+  none.textContent = 'Customer match only';
+  servicePicker.append(none);
+  for (const service of (s.services || [])) {
+    if (!service.squeegeeServiceId) continue;
+    const item = document.createElement('option');
+    item.value = service.id;
+    item.textContent = service.name + ' — check existing jobs';
+    servicePicker.append(item);
+  }
+  if ([...servicePicker.options].some(option => option.value === priorService)) {
+    servicePicker.value = priorService;
+  }
   el('form-heading').value = s.heading || '';
   el('form-description').value = s.description || '';
   el('form-accent').value = s.accent || '#16b8a6';
@@ -529,7 +546,11 @@ el('customer-match-form').addEventListener('submit', async (event) => {
     const r = await fetch('/api/customer-match-preview', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
-      body: JSON.stringify({ businessId: requestBusinessId, lookup }),
+      body: JSON.stringify({
+        businessId: requestBusinessId,
+        lookup,
+        serviceId: el('match-service').value || undefined
+      }),
       cache: 'no-store'
     });
     const result = await r.json().catch(() => ({}));
@@ -543,13 +564,27 @@ el('customer-match-form').addEventListener('submit', async (event) => {
     const reason = matchReasons[result.reason] || '';
     const scanned = Number.isInteger(result.pagesScanned)
       ? ' Pages checked: ' + result.pagesScanned + '.' : '';
-    resultBox.classList.toggle('error', result.status === 'needs_review');
-    resultBox.textContent = description + (reason ? ' ' + reason : '') + scanned;
+    const check = result.jobCheck;
+    let jobMessage = '';
+    if (check?.status === 'duplicate') {
+      jobMessage = ' Job check: this exact service is already on the existing customer. Do not add a duplicate.';
+    } else if (check?.status === 'no_exact_duplicate') {
+      const count = Number.isInteger(check.jobsInspected) ? check.jobsInspected : 0;
+      jobMessage = ' Job check: no exact service-ID duplicate found among ' + count +
+        ' existing jobs. Other services or plans could still overlap; this is NOT approval to create a job.';
+    } else if (check?.status === 'unknown') {
+      jobMessage = ' Job check: existing jobs could not be verified. Hold for manual review.';
+    } else if (el('match-service').value && result.status !== 'matched') {
+      jobMessage = ' Job check skipped: customer matching must be unambiguous first.';
+    }
+    resultBox.classList.toggle('error', result.status === 'needs_review' ||
+      check?.status === 'duplicate' || check?.status === 'unknown');
+    resultBox.textContent = description + (reason ? ' ' + reason : '') + scanned + jobMessage;
   } catch (error) {
     resultBox.classList.add('error');
     resultBox.textContent = error.message;
   } finally {
-    button.textContent = 'Check existing customer (read only)';
+    button.textContent = 'Check customer and jobs (read only)';
     button.disabled = !(selected()?.connected && selected()?.verificationStatus === 'verified');
     // The customer name, contact and address are not stored server-side.
   }
