@@ -1,6 +1,6 @@
 import { normaliseBooking } from '../../lib/core.mjs';
-import { db, decrypt, errorResponse, getPublicBusiness, readJSON, response } from './_shared.mjs';
-import { createBookingInSqueegee } from './_squeegee.mjs';
+import { db, decrypt, errorResponse, getPublicBusiness, readJSON, response } from '../../lib/server.mjs';
+import { createBookingInSqueegee } from '../../lib/squeegee.mjs';
 
 export default async (req) => {
   try {
