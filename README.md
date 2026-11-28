@@ -3,7 +3,7 @@
 An independent, multi-tenant booking form platform for businesses using Squeegee. This project is **not connected to NI Bin Guy**.
 
 ## Status
-Foundation in development. Stripe billing, a production Squeegee connector, and production database deployment are intentionally **not enabled** yet.
+The dedicated Supabase database for this project is created and its five tables have RLS enabled. Stripe billing and the production Squeegee connector remain **disabled** until separately verified. The Netlify dashboard now checks the database connection before showing it as ready.
 
 ## Design goals
 - Each business has a private account and customisable services, form colours, coverage and contact requirements.
@@ -15,14 +15,14 @@ Foundation in development. Stripe billing, a production Squeegee connector, and 
 
 ## Setup
 1. Deploy as a separate Netlify site (do not attach the NI Bin Guy site). The build runs `npm run build` and publishes only `dist/`, never backend source or SQL.
-2. Create a **separate Supabase project**, then apply `supabase/schema.sql`.
+2. Independent Supabase project: `BookingFormSqueegee` (`cksuskwvrqulxaeeijpw`), Ireland region. Its schema is already installed; do not rerun setup SQL on another database.
 3. Set Netlify Functions environment variables:
    - `SUPABASE_URL`
    - `SUPABASE_PUBLISHABLE_KEY`
    - `SUPABASE_SERVICE_ROLE_KEY` (server only)
    - `BOOKING_ENCRYPTION_KEY` (32 random bytes, base64; server only)
-4. Configure Supabase Auth site URL and redirect to `https://<new-site>/dashboard.html`.
-5. Visit `/dashboard.html` to register a business and customise its form.
+4. In the **new** Supabase project, configure Auth → URL Configuration: Site URL `https://bookingformsqueegee.netlify.app`, and Redirect URL `https://bookingformsqueegee.netlify.app/dashboard.html`. Without this, email signup confirmations may point to localhost or be rejected. The dashboard handles the implicit login confirmation fragment and removes tokens from the address bar.
+5. Visit `https://bookingformsqueegee.netlify.app/dashboard.html` to register a business and customise its form. Account creation is pending end-to-end validation through Supabase confirmation email.
 6. Add its production Squeegee API credentials and verify the live adapter *before* enabling real bookings.
 7. Connect a **new** Stripe account later; the subscription ledger and fail-closed checks are already designed for it.
 
