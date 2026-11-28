@@ -21,3 +21,11 @@
 .dry-run-fields h3{font-size:15px;color:#234d53;margin:0}
 .dry-run-fields input[type=date]{min-height:43px}
 #booking-dry-run-result{white-space:pre-line;line-height:1.75;overflow-wrap:anywhere}
+
+/* One-shot supervised job test. Warn without obscuring normal form controls. */
+.supervised-test-block{display:flex;flex-direction:column;gap:13px;border:1px solid #d5e5e7;border-radius:12px;margin-top:17px;padding:18px;background:#f8fbfb}
+.supervised-test-block h3{font-size:15px;font-weight:800;margin:0}
+.supervised-test-block .check{display:flex;align-items:flex-start;gap:10px;line-height:1.55}
+.supervised-test-block .check input{margin-top:4px;flex-shrink:0}
+.supervised-test-block #test-job-confirmation{font-size:12px}
+#test-job-result{overflow-wrap:anywhere;line-height:1.65}
