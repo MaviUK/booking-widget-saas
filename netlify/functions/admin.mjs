@@ -1,6 +1,6 @@
 import { defaultSettings, normaliseSettings } from '../../lib/core.mjs';
 import { db, decrypt, encrypt, errorResponse, getOwnerBusiness, getUser, readJSON, response } from '../../lib/server.mjs';
-import { SqueegeeConnectionError, verifySqueegeeConnection } from '../../lib/squeegee.mjs';
+import { SqueegeeConnectionError, verifySqueegeeConnection, getSqueegeeServices } from '../../lib/squeegee.mjs';
 
 async function list(user) {
   const businesses = await db('/businesses?owner_id=eq.' + user.id + '&select=id,public_id,name,created_at&order=created_at.desc');
@@ -19,6 +19,30 @@ async function list(user) {
     };
   }));
 }
+async function readCredential(businessId) {
+  const records = await db('/integration_credentials?business_id=eq.' + businessId +
+    '&select=cipher_text,iv,verification_status');
+  if (!records?.length) return null;
+  return {
+    apiKey: await decrypt(records[0]),
+    verified: records[0].verification_status === 'verified'
+  };
+}
+
+async function clearServiceMappings(businessId) {
+  const forms = await db('/form_settings?business_id=eq.' + businessId + '&select=settings');
+  const settings = forms?.[0]?.settings;
+  if (!Array.isArray(settings?.services) || !settings.services.some(s => s.squeegeeServiceId)) return;
+  const updated = {
+    ...settings,
+    services: settings.services.map(s => ({ ...s, squeegeeServiceId: null }))
+  };
+  await db('/form_settings?business_id=eq.' + businessId, {
+    method: 'PATCH',
+    body: { settings: updated, updated_at: new Date().toISOString() }
+  });
+}
+
 export default async (req) => {
   try {
     const user = await getUser(req);
@@ -47,6 +71,30 @@ export default async (req) => {
       let settings;
       try { settings = normaliseSettings(body.settings); }
       catch (error) { return response({ error: error.message }, 400); }
+      const existing = await db('/form_settings?business_id=eq.' + business.id + '&select=settings');
+      const previousServices = existing?.[0]?.settings?.services || [];
+      const mappingChanges = settings.services.filter(s => s.squeegeeServiceId && (
+        previousServices.find(old => old.id === s.id)?.squeegeeServiceId !== s.squeegeeServiceId
+      ));
+      if (mappingChanges.length) {
+        const credential = await readCredential(business.id);
+        if (!credential?.verified) {
+          return response({ error: 'Verify your Squeegee API key before mapping services.' }, 422);
+        }
+        let currentServices;
+        try { currentServices = await getSqueegeeServices(credential.apiKey); }
+        catch (error) {
+          return response({
+            error: error instanceof SqueegeeConnectionError
+              ? error.message
+              : 'Could not verify the Squeegee service list.'
+          }, 422);
+        }
+        const validServiceIds = new Set(currentServices.map(s => s.id));
+        if (mappingChanges.some(s => !validServiceIds.has(s.squeegeeServiceId))) {
+          return response({ error: 'Choose a service ID from the connected Squeegee account.' }, 422);
+        }
+      }
       await db('/form_settings?business_id=eq.' + business.id, {
         method: 'PATCH', body: { settings, updated_at: new Date().toISOString() }
       });
@@ -60,7 +108,25 @@ export default async (req) => {
         method: 'POST', prefer: 'resolution=merge-duplicates',
         body: { business_id: business.id, ...encrypted, verification_status: 'untested', verified_at: null, updated_at: new Date().toISOString() }
       });
+      // Old service UUIDs must not survive a change to another business's key.
+      await clearServiceMappings(business.id);
       return response({ businesses: await list(user) });
+    }
+    if (body.action === 'list_squeegee_services') {
+      const credential = await readCredential(business.id);
+      if (!credential?.verified) {
+        return response({ error: 'Test the Squeegee connection before loading services.' }, 422);
+      }
+      try {
+        const services = await getSqueegeeServices(credential.apiKey);
+        return response({ services });
+      } catch (error) {
+        return response({
+          error: error instanceof SqueegeeConnectionError
+            ? error.message
+            : 'Could not load Squeegee services.'
+        }, 422);
+      }
     }
     if (body.action === 'test_squeegee') {
       const records = await db('/integration_credentials?business_id=eq.' + business.id + '&select=cipher_text,iv');
@@ -87,6 +153,7 @@ export default async (req) => {
       return response({ ok: true, serviceCount: result.serviceCount, verifiedAt });
     }
     if (body.action === 'disconnect_squeegee') {
+      await clearServiceMappings(business.id);
       await db('/integration_credentials?business_id=eq.' + business.id, { method: 'DELETE' });
       return response({ businesses: await list(user) });
     }
