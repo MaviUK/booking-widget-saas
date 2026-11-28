@@ -1,9 +1,11 @@
+import { parseAuthRedirect, passwordValidationError, recoveryEndpoint } from './auth-recovery.js';
 const el = (id) => document.getElementById(id);
 let client = null;
 let account = null;
 let businesses = [];
 let selectedId = null;
 let creating = false;
+let recoveryMode = false;
 let serviceCatalog = [];
 let catalogBusinessId = null;
 let mappingSelections = new Map();
@@ -18,6 +20,28 @@ function clearNotice() { el('notice').hidden = true; }
 function show(panel) {
   for (const id of ['setup-panel', 'auth-panel', 'workspace']) el(id).hidden = id !== panel;
 }
+function setAuthView(mode) {
+  for (const [view, id] of [['login', 'auth-form'], ['forgot', 'forgot-form'], ['reset', 'reset-form']]) {
+    el(id).hidden = view !== mode;
+  }
+  const titles = {
+    login: creating ? 'Create your account.' : 'Welcome back.',
+    forgot: 'Reset your password.',
+    reset: 'Choose a new password.'
+  };
+  const captions = {
+    login: 'Secure access to your booking forms and business settings.',
+    forgot: 'Enter the email address you used when registering.',
+    reset: 'Set a new password for your BookingKit account.'
+  };
+  el('auth-heading').textContent = titles[mode] || titles.login;
+  el('auth-caption').textContent = captions[mode] || captions.login;
+  if (mode === 'login') {
+    el('auth-submit').textContent = creating ? 'Create account' : 'Sign in';
+    el('auth-toggle').textContent = creating ? 'Already have an account? Sign in' : 'New here? Create an account';
+    el('forgot-password').hidden = creating;
+  }
+}
 function readSession() {
   try { return JSON.parse(sessionStorage.getItem('bookingkit_session') || 'null'); }
   catch { return null; }
@@ -31,32 +55,35 @@ function saveSession(data) {
   sessionStorage.setItem('bookingkit_session', JSON.stringify(account));
 }
 function processEmailConfirmation() {
-  const hash = new URLSearchParams(window.location.hash.slice(1));
-  const access_token = hash.get('access_token');
-  const refresh_token = hash.get('refresh_token');
-  const error = hash.get('error_description') || hash.get('error');
-  if (!access_token && !error) return false;
-  // Remove the sensitive session tokens from the address bar immediately.
+  const callback = parseAuthRedirect(window.location.hash);
+  if (callback.kind === 'none') return 'none';
+  // Remove the token-bearing fragment immediately. Never leave it visible
+  // in browser history or address-bar screenshots.
   window.history.replaceState(null, '', window.location.pathname + window.location.search);
-  if (error) {
-    notice('Email confirmation failed: ' + error, true);
-    return false;
+  if (callback.kind === 'error' || callback.kind === 'invalid') {
+    account = null;
+    recoveryMode = false;
+    sessionStorage.removeItem('bookingkit_session');
+    setAuthView('forgot');
+    notice('This link has expired or is invalid. Request another password reset email.', true);
+    return 'error';
   }
-  if (!refresh_token) {
-    notice('Email confirmation was incomplete. Please sign in.', true);
-    return false;
+  saveSession(callback.session);
+  if (callback.kind === 'recovery') {
+    recoveryMode = true;
+    setAuthView('reset');
+    notice('Reset link accepted. Choose a new password below.');
+    return 'recovery';
   }
-  saveSession({
-    access_token,
-    refresh_token,
-    expires_in: Number(hash.get('expires_in')) || 3600
-  });
-  return true;
+  return 'signed_in';
 }
 function logOut() {
   account = null;
+  recoveryMode = false;
   sessionStorage.removeItem('bookingkit_session');
   el('signout').hidden = true;
+  creating = false;
+  setAuthView('login');
   show('auth-panel');
 }
 async function authFetch(endpoint, body) {
@@ -66,7 +93,7 @@ async function authFetch(endpoint, body) {
     body: JSON.stringify(body)
   });
   const data = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(data.msg || data.error_description || data.message || 'Could not complete sign in');
+  if (!r.ok) throw new Error(data.msg || data.error_description || data.message || 'Could not complete authentication');
   return data;
 }
 async function accessToken() {
@@ -239,10 +266,97 @@ async function execute(payload, successText) {
 }
 el('auth-toggle').addEventListener('click', () => {
   creating = !creating;
-  el('auth-heading').textContent = creating ? 'Get started.' : 'Welcome back.';
-  el('auth-submit').textContent = creating ? 'Create account' : 'Sign in';
-  el('auth-toggle').textContent = creating ? 'Already have an account? Sign in' : 'New here? Create an account';
+  setAuthView('login');
   el('auth-password').autocomplete = creating ? 'new-password' : 'current-password';
+});
+el('forgot-password').addEventListener('click', () => {
+  el('forgot-email').value = el('auth-email').value.trim();
+  clearNotice();
+  setAuthView('forgot');
+});
+el('forgot-back').addEventListener('click', () => {
+  creating = false;
+  clearNotice();
+  setAuthView('login');
+});
+el('forgot-form').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const email = el('forgot-email').value.trim();
+  const button = el('forgot-submit');
+  if (!email) return;
+  button.disabled = true;
+  clearNotice();
+  try {
+    await authFetch(recoveryEndpoint(window.location.origin), { email });
+    // Do not reveal whether an email address is registered.
+    notice('If an account exists for that email, we have sent a password reset link. Check your inbox and spam folder.');
+  } catch (error) {
+    const msg = /rate|429|too many/i.test(error.message)
+      ? 'Too many reset attempts. Please try again later.'
+      : 'We could not send the reset email right now. Please try again later.';
+    notice(msg, true);
+  } finally {
+    button.disabled = false;
+  }
+});
+el('reset-form').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  if (!recoveryMode || !account) {
+    notice('This reset link is no longer valid. Request a new email.', true);
+    setAuthView('forgot');
+    return;
+  }
+  const password = el('reset-password').value;
+  const confirmation = el('reset-confirm').value;
+  const validationError = passwordValidationError(password, confirmation);
+  if (validationError) {
+    notice(validationError, true);
+    return;
+  }
+  const button = el('reset-submit');
+  button.disabled = true;
+  clearNotice();
+  try {
+    const token = await accessToken();
+    const url = client.supabaseUrl.replace(/\/$/, '') + '/auth/v1/user';
+    const res = await fetch(url, {
+      method: 'PUT',
+      headers: {
+        apikey: client.publishableKey,
+        Authorization: 'Bearer ' + token,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({ password }),
+      cache: 'no-store'
+    });
+    const result = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(result.msg || result.error_description || result.message ||
+        'Password update failed. Request a fresh reset link and try again.');
+    }
+    // The password has been updated by Supabase Auth. Do not keep a
+    // password-recovery session active after this operation.
+    try {
+      await fetch(client.supabaseUrl.replace(/\/$/, '') + '/auth/v1/logout', {
+        method: 'POST',
+        headers: { apikey: client.publishableKey, Authorization: 'Bearer ' + token }
+      });
+    } catch { /* Local sign out remains mandatory even when network fails. */ }
+    account = null;
+    recoveryMode = false;
+    creating = false;
+    sessionStorage.removeItem('bookingkit_session');
+    el('signout').hidden = true;
+    el('reset-password').value = '';
+    el('reset-confirm').value = '';
+    setAuthView('login');
+    show('auth-panel');
+    notice('Password updated successfully. Sign in with your new password.');
+  } catch (error) {
+    notice(error.message || 'Password update failed. Please request another reset link.', true);
+  } finally {
+    button.disabled = false;
+  }
 });
 el('auth-form').addEventListener('submit', async (event) => {
   event.preventDefault(); clearNotice();
@@ -452,14 +566,22 @@ async function initialize() {
     client = await r.json();
     if (!client.configured) { el('setup-badge').textContent = 'Setup needed'; show('setup-panel'); return; }
     el('setup-badge').textContent = 'Platform connected';
-    const confirmed = processEmailConfirmation();
-    if (!confirmed) account = readSession();
+    const callback = processEmailConfirmation();
+    if (callback === 'recovery' || callback === 'error') {
+      el('signout').hidden = true;
+      show('auth-panel');
+      return;
+    }
+    if (callback === 'none') account = readSession();
     if (account) {
       el('signout').hidden = false;
       show('workspace');
       try { await refresh(); }
       catch (error) { logOut(); notice(error.message, true); }
-    } else show('auth-panel');
+    } else {
+      setAuthView('login');
+      show('auth-panel');
+    }
   } catch {
     el('setup-badge').textContent = 'Setup needed'; show('setup-panel');
   }
