@@ -15,3 +15,9 @@
 .match-preview-form input{min-height:43px}
 .match-result{margin-top:14px;padding:13px 15px;border-radius:10px;border:1px solid #b1dfd5;background:#f0faf7;color:#176d5f;font-size:13px;line-height:1.6}
 .match-result.error{border-color:#e6cead;background:#fff8ed;color:#805419}
+
+/* Read-only dry-run: keep the full results readable on mobile. */
+.dry-run-fields{border-top:1px solid #e0ebed;padding-top:17px;display:flex;flex-direction:column;gap:12px}
+.dry-run-fields h3{font-size:15px;color:#234d53;margin:0}
+.dry-run-fields input[type=date]{min-height:43px}
+#booking-dry-run-result{white-space:pre-line;line-height:1.75;overflow-wrap:anywhere}
