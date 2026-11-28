@@ -1,5 +1,6 @@
 import { defaultSettings, normaliseSettings } from '../../lib/core.mjs';
-import { db, encrypt, errorResponse, getOwnerBusiness, getUser, readJSON, response } from '../../lib/server.mjs';
+import { db, decrypt, encrypt, errorResponse, getOwnerBusiness, getUser, readJSON, response } from '../../lib/server.mjs';
+import { SqueegeeConnectionError, verifySqueegeeConnection } from '../../lib/squeegee.mjs';
 
 async function list(user) {
   const businesses = await db('/businesses?owner_id=eq.' + user.id + '&select=id,public_id,name,created_at&order=created_at.desc');
@@ -7,12 +8,14 @@ async function list(user) {
     const [forms, subscriptions, keys] = await Promise.all([
       db('/form_settings?business_id=eq.' + b.id + '&select=settings'),
       db('/subscriptions?business_id=eq.' + b.id + '&select=status,paid_through_at,trial_ends_at,grace_until'),
-      db('/integration_credentials?business_id=eq.' + b.id + '&select=business_id')
+      db('/integration_credentials?business_id=eq.' + b.id + '&select=business_id,verification_status,verified_at')
     ]);
     return {
       ...b, settings: forms[0]?.settings || defaultSettings,
       subscription: subscriptions[0] || { status: 'incomplete' },
-      connected: Boolean(keys?.length)
+      connected: Boolean(keys?.length),
+      verificationStatus: keys?.[0]?.verification_status || 'disconnected',
+      verifiedAt: keys?.[0]?.verified_at || null
     };
   }));
 }
@@ -55,9 +58,33 @@ export default async (req) => {
       const encrypted = await encrypt(key);
       await db('/integration_credentials?on_conflict=business_id', {
         method: 'POST', prefer: 'resolution=merge-duplicates',
-        body: { business_id: business.id, ...encrypted, updated_at: new Date().toISOString() }
+        body: { business_id: business.id, ...encrypted, verification_status: 'untested', verified_at: null, updated_at: new Date().toISOString() }
       });
       return response({ businesses: await list(user) });
+    }
+    if (body.action === 'test_squeegee') {
+      const records = await db('/integration_credentials?business_id=eq.' + business.id + '&select=cipher_text,iv');
+      if (!records?.length) return response({ error: 'Save a Squeegee API key first.' }, 404);
+      let result;
+      try {
+        const apiKey = await decrypt(records[0]);
+        result = await verifySqueegeeConnection(apiKey);
+      } catch (error) {
+        await db('/integration_credentials?business_id=eq.' + business.id, {
+          method: 'PATCH',
+          body: { verification_status: 'failed', verified_at: null, updated_at: new Date().toISOString() }
+        });
+        const message = error instanceof SqueegeeConnectionError
+          ? error.message
+          : 'Unable to verify Squeegee access right now.';
+        return response({ ok: false, error: message }, 422);
+      }
+      const verifiedAt = new Date().toISOString();
+      await db('/integration_credentials?business_id=eq.' + business.id, {
+        method: 'PATCH',
+        body: { verification_status: 'verified', verified_at: verifiedAt, updated_at: verifiedAt }
+      });
+      return response({ ok: true, serviceCount: result.serviceCount, verifiedAt });
     }
     if (body.action === 'disconnect_squeegee') {
       await db('/integration_credentials?business_id=eq.' + business.id, { method: 'DELETE' });
