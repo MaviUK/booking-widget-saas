@@ -1,5 +1,5 @@
 [build]
-  command = "npm test && npm run build"
+  command = "node --check assets/dashboard.js && node --check assets/widget.js && npm test && npm run build"
   publish = "dist"
   functions = "netlify/functions"
 
