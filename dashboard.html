@@ -88,7 +88,11 @@
                 <label>Postcode<input id="match-postcode" type="text" maxlength="24" autocomplete="off" required placeholder="BT20 1AB"></label>
                 <label>Email (optional if phone entered)<input id="match-email" type="email" maxlength="180" autocomplete="off" placeholder="customer@example.com"></label>
                 <label>Phone (optional if email entered)<input id="match-phone" type="tel" maxlength="35" autocomplete="off" placeholder="07..."></label>
-                <button type="submit" class="button button-outline" id="match-preview-button" disabled>Check existing customer (read only)</button>
+                <label>Check existing jobs for a service (optional)
+                  <select id="match-service"><option value="">Customer match only</option></select>
+                </label>
+                <p class="hint">Selecting a service checks existing jobs using Squeegee's read-only customer details endpoint. It does not create any jobs.</p>
+                <button type="submit" class="button button-outline" id="match-preview-button" disabled>Check customer and jobs (read only)</button>
               </form>
               <p class="hint" id="match-availability">Verify Squeegee access first.</p>
               <div class="match-result" id="customer-match-result" role="status" aria-live="polite" hidden></div>
@@ -104,6 +108,6 @@
       </div>
     </section>
   </main>
-  <script type="module" src="/assets/dashboard.js?v=password-recovery-20261128"></script>
+  <script type="module" src="/assets/dashboard.js?v=read-only-jobs-20261128"></script>
 </body>
 </html>
