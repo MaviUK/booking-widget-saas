@@ -1,5 +1,5 @@
 import { defaultSettings, normaliseSettings } from '../../lib/core.mjs';
-import { db, encrypt, errorResponse, getOwnerBusiness, getUser, readJSON, response } from './_shared.mjs';
+import { db, encrypt, errorResponse, getOwnerBusiness, getUser, readJSON, response } from '../../lib/server.mjs';
 
 async function list(user) {
   const businesses = await db('/businesses?owner_id=eq.' + user.id + '&select=id,public_id,name,created_at&order=created_at.desc');
