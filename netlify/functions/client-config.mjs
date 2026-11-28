@@ -1,4 +1,4 @@
-import { getEnv, response } from './_shared.mjs';
+import { getEnv, response } from '../../lib/server.mjs';
 
 export default async () => {
   const url = getEnv('SUPABASE_URL', false);
