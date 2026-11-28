@@ -203,6 +203,11 @@ function render() {
       : b.verificationStatus === 'failed'
         ? 'Last API check failed. You can retry after checking Squeegee permissions.'
         : 'Your API key is stored. Test access before attempting a booking.';
+  const matchReady = b.connected && b.verificationStatus === 'verified';
+  el('match-preview-button').disabled = !matchReady;
+  el('match-availability').textContent = matchReady
+    ? 'Read-only checks are available. No customer information will be stored.'
+    : 'Verify your Squeegee API key before checking customers.';
   el('form-heading').value = s.heading || '';
   el('form-description').value = s.description || '';
   el('form-accent').value = s.accent || '#16b8a6';
@@ -265,6 +270,8 @@ el('business-picker').addEventListener('change', () => {
   selectedId = el('business-picker').value;
   serviceCatalog = [];
   catalogBusinessId = null;
+  el('customer-match-form').reset();
+  el('customer-match-result').hidden = true;
   render();
 });
 el('add-business').addEventListener('click', () => {
@@ -357,6 +364,83 @@ el('disconnect-key').addEventListener('click', async () => {
   try { await execute({ action: 'disconnect_squeegee', businessId: selectedId }, 'Squeegee key disconnected'); }
   catch (error) { notice(error.message, true); }
 });
+
+const matchDescriptions = {
+  matched: 'Existing active customer identified by property and name. No changes were made.',
+  reactivation_required: 'An existing customer appears inactive. Reactivation must be reviewed manually.',
+  not_found: 'No matching customer was found in the complete scan. A new customer may be needed, but no record was created.',
+  needs_review: 'A safe automatic match could not be established. Review the customer manually before creating a booking.'
+};
+const matchReasons = {
+  multiple_customers_at_property: 'More than one account uses this property.',
+  same_property_different_name: 'The property exists under another customer name.',
+  identity_conflict: 'Contact details may be associated with another record.',
+  possible_existing_identity: 'The email or phone may belong to an existing customer.',
+  incomplete_customer_record: 'A potential match has incomplete details.',
+  unrecognised_customer_status: 'The existing customer status needs checking.',
+  legacy_addresses_need_review: 'Some Squeegee records have incomplete addresses, so the scan cannot rule out duplicates.',
+  scan_page_limit: 'Customer pagination was incomplete.',
+  scan_time_limit: 'Customer pagination exceeded the time limit.',
+  squeegee_temporarily_unavailable: 'Squeegee could not be reached throughout the scan.',
+  squeegee_rate_limited: 'Squeegee is rate limiting the scan.',
+  squeegee_unavailable: 'Squeegee reported an upstream error.',
+  unexpected_response: 'Squeegee returned an unexpected response.',
+  unexpected_page_shape: 'Squeegee returned an unexpected customer page.',
+  missing_pagination_token: 'Squeegee omitted the pagination identifier.',
+  pagination_token_changed: 'The pagination identifier changed unexpectedly.',
+  unexpected_empty_page: 'Squeegee returned an empty page while reporting more customers.',
+  too_many_candidates: 'Too many possible matches to classify safely.'
+};
+el('customer-match-form').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const button = el('match-preview-button');
+  if (button.disabled || !selectedId) return;
+  const requestBusinessId = selectedId;
+  const resultBox = el('customer-match-result');
+  resultBox.hidden = false;
+  resultBox.classList.remove('error');
+  resultBox.textContent = 'Checking Squeegee customers. No records will be changed.';
+  button.disabled = true;
+  button.textContent = 'Checking customers…';
+  try {
+    const lookup = {
+      customerName: el('match-name').value.trim(),
+      addressLine: el('match-address').value.trim(),
+      postcode: el('match-postcode').value.trim(),
+      email: el('match-email').value.trim(),
+      phone: el('match-phone').value.trim()
+    };
+    if (!lookup.email && !lookup.phone) throw new Error('Enter either email or phone.');
+    const token = await accessToken();
+    const r = await fetch('/api/customer-match-preview', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+      body: JSON.stringify({ businessId: requestBusinessId, lookup }),
+      cache: 'no-store'
+    });
+    const result = await r.json().catch(() => ({}));
+    if (r.status === 401) {
+      logOut();
+      throw new Error('Your session expired. Please sign in again.');
+    }
+    if (!r.ok) throw new Error(result.error || 'Customer matching is temporarily unavailable.');
+    if (selectedId !== requestBusinessId) return;
+    const description = matchDescriptions[result.status] || matchDescriptions.needs_review;
+    const reason = matchReasons[result.reason] || '';
+    const scanned = Number.isInteger(result.pagesScanned)
+      ? ' Pages checked: ' + result.pagesScanned + '.' : '';
+    resultBox.classList.toggle('error', result.status === 'needs_review');
+    resultBox.textContent = description + (reason ? ' ' + reason : '') + scanned;
+  } catch (error) {
+    resultBox.classList.add('error');
+    resultBox.textContent = error.message;
+  } finally {
+    button.textContent = 'Check existing customer (read only)';
+    button.disabled = !(selected()?.connected && selected()?.verificationStatus === 'verified');
+    // The customer name, contact and address are not stored server-side.
+  }
+});
+
 el('copy-embed').addEventListener('click', async () => {
   try { await navigator.clipboard.writeText(el('embed-code').textContent); notice('Embed code copied'); }
   catch { notice('Copy the embed code from the box above.'); }
