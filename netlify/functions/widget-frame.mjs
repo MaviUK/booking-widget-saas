@@ -1,4 +1,4 @@
-import { getPublicBusiness, errorResponse } from './_shared.mjs';
+import { getPublicBusiness, errorResponse } from '../../lib/server.mjs';
 
 export default async (req) => {
   try {
