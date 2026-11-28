@@ -48,8 +48,10 @@
           <div class="side-panels">
             <section class="panel"><div class="panel-heading"><span class="panel-icon">⇄</span><div><h2>Connect Squeegee</h2><p>Use your own Squeegee API key.</p></div></div>
               <form id="key-form" class="field-stack"><label>API key<input id="squeegee-key" type="password" autocomplete="off" placeholder="Enter your Squeegee API key" required></label><button class="button button-outline" type="submit">Save encrypted key</button></form>
+              <button id="test-squeegee" type="button" class="button button-outline" hidden>Test Squeegee connection (read only)</button>
+              <p id="squeegee-test-status" class="hint">API connection not tested yet.</p>
               <button id="disconnect-key" class="link-button danger" hidden>Disconnect current key</button>
-              <p class="hint">Your key is encrypted and never added to the embed code. Saving a key does not verify Squeegee API access or activate live bookings.</p>
+              <p class="hint">The connection test only reads the Squeegee services list. It does not access customers, create jobs or enable bookings. Your key is never shared with the browser.</p>
             </section>
             <section class="panel"><div class="panel-heading"><span class="panel-icon">〈/〉</span><div><h2>Embed code</h2><p>Paste into your existing website.</p></div></div>
               <pre class="embed-code"><code id="embed-code"></code></pre><button id="copy-embed" class="button button-outline">Copy embed code</button>
