@@ -1,6 +1,6 @@
 import { normaliseBooking } from '../../lib/core.mjs';
 import { db, decrypt, errorResponse, getPublicBusiness, readJSON, response } from '../../lib/server.mjs';
-import { createBookingInSqueegee } from '../../lib/squeegee.mjs';
+import { connectorReady, createBookingInSqueegee } from '../../lib/squeegee.mjs';
 
 export default async (req) => {
   try {
@@ -11,7 +11,7 @@ export default async (req) => {
     const tenant = await getPublicBusiness(body.widgetId);
     if (!tenant) return response({ error: 'Form not found' }, 404);
     // Critical: check current subscription entitlement for EVERY submission.
-    if (!tenant.entitlement) return response({ error: 'Bookings are currently unavailable' }, 403);
+    if (!tenant.entitlement || !connectorReady) return response({ error: 'Bookings are currently unavailable' }, 403);
     if (!tenant.connected) return response({ error: 'Bookings are currently unavailable' }, 503);
     let booking;
     try { booking = normaliseBooking(body.booking, tenant.settings); }
