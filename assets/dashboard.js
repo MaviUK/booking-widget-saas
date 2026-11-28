@@ -4,6 +4,9 @@ let account = null;
 let businesses = [];
 let selectedId = null;
 let creating = false;
+let serviceCatalog = [];
+let catalogBusinessId = null;
+let mappingSelections = new Map();
 
 function notice(message, bad = false) {
   const node = el('notice');
@@ -93,6 +96,78 @@ async function refresh() {
   render();
 }
 function formatMoney(p) { return (p / 100).toFixed(2); }
+function parseServiceLines() {
+  const lines = el('form-services').value.trim().split('\n').filter(Boolean);
+  if (lines.length < 1 || lines.length > 20) throw new Error('Enter between 1 and 20 services');
+  const ids = new Set();
+  return lines.map(line => {
+    const fields = line.split('|').map(x => x.trim());
+    if (fields.length !== 4) throw new Error('Use ID | Name | Price | Frequency for each service');
+    const [id, name, price, cadence] = fields;
+    const amount = Number(price);
+    if (!/^[a-z0-9-]{1,40}$/.test(id) || ids.has(id) || !name ||
+        !price || !Number.isFinite(amount) || amount < 0 ||
+        !['one_off', 'weekly', 'four_weekly'].includes(cadence)) {
+      throw new Error('Check each service ID, price and frequency for duplicates or invalid values');
+    }
+    ids.add(id);
+    return { id, name, pricePence: Math.round(amount * 100), cadence };
+  });
+}
+function renderServiceMappings() {
+  const container = el('squeegee-mapping-list');
+  container.replaceChildren();
+  const current = selected();
+  const button = el('load-squeegee-services');
+  const verified = current?.connected && current?.verificationStatus === 'verified';
+  button.disabled = !verified;
+  if (!current?.connected) {
+    el('service-mapping-state').textContent = 'Save and verify a Squeegee API key first.';
+  } else if (!verified) {
+    el('service-mapping-state').textContent = 'Test the Squeegee API connection before loading the services.';
+  } else if (catalogBusinessId !== selectedId) {
+    el('service-mapping-state').textContent = 'Load your Squeegee services to match them with website booking options.';
+  } else {
+    el('service-mapping-state').textContent = serviceCatalog.length +
+      ' services retrieved. Select a match for each website service, then save form settings.';
+  }
+  if (!verified || catalogBusinessId !== selectedId || !serviceCatalog.length) {
+    container.hidden = true;
+    return;
+  }
+  let serviceRows;
+  try {
+    serviceRows = parseServiceLines();
+  } catch (error) {
+    el('service-mapping-state').textContent = error.message;
+    container.hidden = true;
+    return;
+  }
+  container.hidden = false;
+  for (const row of serviceRows) {
+    const label = document.createElement('label');
+    label.textContent = row.name + ' (' + row.cadence.replace('_', ' ') + ')';
+    const select = document.createElement('select');
+    select.dataset.serviceId = row.id;
+    const blank = document.createElement('option');
+    blank.value = '';
+    blank.textContent = 'Not mapped yet';
+    select.append(blank);
+    for (const item of serviceCatalog) {
+      const option = document.createElement('option');
+      option.value = item.id;
+      option.textContent = item.description;
+      select.append(option);
+    }
+    const prior = mappingSelections.get(row.id) || '';
+    select.value = serviceCatalog.some(item => item.id === prior) ? prior : '';
+    select.addEventListener('change', () => {
+      mappingSelections.set(row.id, select.value || null);
+    });
+    label.append(select);
+    container.append(label);
+  }
+}
 function selected() { return businesses.find(b => b.id === selectedId); }
 function render() {
   const picker = el('business-picker');
@@ -138,6 +213,9 @@ function render() {
     [service.id, service.name, formatMoney(service.pricePence), service.cadence].join(' | ')
   ).join('\n');
   el('form-domains').value = (s.allowedOrigins || []).join('\n');
+  mappingSelections = new Map((s.services || []).map(item => [item.id, item.squeegeeServiceId || null]));
+  if (catalogBusinessId !== selectedId) serviceCatalog = [];
+  renderServiceMappings();
   const snippet = '<script async src="' + window.location.origin + '/embed.js" data-widget-id="' + b.public_id + '"></script>';
   el('embed-code').textContent = snippet;
   el('preview-frame').src = '/api/widget-frame?id=' + encodeURIComponent(b.public_id);
@@ -147,6 +225,10 @@ async function execute(payload, successText) {
   const result = await admin('POST', payload);
   businesses = result.businesses || [];
   selectedId = businesses.some(b => b.id === selectedId) ? selectedId : businesses[0]?.id || null;
+  if (payload.action === 'connect_squeegee' || payload.action === 'disconnect_squeegee') {
+    serviceCatalog = [];
+    catalogBusinessId = null;
+  }
   render();
   notice(successText);
 }
@@ -179,7 +261,12 @@ el('auth-form').addEventListener('submit', async (event) => {
   finally { button.disabled = false; }
 });
 el('signout').addEventListener('click', logOut);
-el('business-picker').addEventListener('change', () => { selectedId = el('business-picker').value; render(); });
+el('business-picker').addEventListener('change', () => {
+  selectedId = el('business-picker').value;
+  serviceCatalog = [];
+  catalogBusinessId = null;
+  render();
+});
 el('add-business').addEventListener('click', () => {
   el('business-editor').hidden = true; el('empty-business').hidden = false;
   el('new-business-name').focus();
@@ -196,15 +283,10 @@ el('create-business-form').addEventListener('submit', async (event) => {
 el('settings-form').addEventListener('submit', async (event) => {
   event.preventDefault(); const button = event.submitter; button.disabled = true;
   try {
-    const lines = el('form-services').value.trim().split('\n').filter(Boolean);
-    const services = lines.map((line) => {
-      const [id, name, price, cadence] = line.split('|').map(x => x?.trim());
-      const amount = Number(price);
-      if (!id || !name || !Number.isFinite(amount) || amount < 0 || !['one_off', 'weekly', 'four_weekly'].includes(cadence)) {
-        throw new Error('Use ID | Name | Price | Frequency for every service');
-      }
-      return { id, name, pricePence: Math.round(amount * 100), cadence };
-    });
+    const services = parseServiceLines().map(service => ({
+      ...service,
+      squeegeeServiceId: mappingSelections.get(service.id) || null
+    }));
     const settings = {
       heading: el('form-heading').value, description: el('form-description').value,
       accent: el('form-accent').value,
@@ -217,6 +299,33 @@ el('settings-form').addEventListener('submit', async (event) => {
     await execute({ action: 'save_settings', businessId: selectedId, settings }, 'Form settings saved');
   } catch (error) { notice(error.message, true); }
   finally { button.disabled = false; }
+});
+el('form-services').addEventListener('input', () => {
+  if (catalogBusinessId === selectedId) renderServiceMappings();
+});
+el('load-squeegee-services').addEventListener('click', async () => {
+  const button = el('load-squeegee-services');
+  const requestBusinessId = selectedId;
+  if (!requestBusinessId) return;
+  button.disabled = true;
+  button.textContent = 'Loading services…';
+  clearNotice();
+  try {
+    const result = await admin('POST', {
+      action: 'list_squeegee_services',
+      businessId: requestBusinessId
+    });
+    if (selectedId !== requestBusinessId) return;
+    serviceCatalog = result.services || [];
+    catalogBusinessId = requestBusinessId;
+    renderServiceMappings();
+    notice('Loaded ' + serviceCatalog.length + ' read-only Squeegee services. No customer or job data was accessed.');
+  } catch (error) {
+    notice(error.message, true);
+  } finally {
+    button.disabled = false;
+    button.textContent = 'Load Squeegee services (read only)';
+  }
 });
 el('key-form').addEventListener('submit', async (event) => {
   event.preventDefault(); const button = event.submitter; button.disabled = true;
