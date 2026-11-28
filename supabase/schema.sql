@@ -35,6 +35,9 @@ create table if not exists public.integration_credentials (
   business_id uuid primary key references public.businesses(id) on delete cascade,
   cipher_text text not null,
   iv text not null,
+  verified_at timestamptz,
+  verification_status text not null default 'untested'
+    check (verification_status in ('untested', 'verified', 'failed')),
   updated_at timestamptz not null default now()
 );
 
