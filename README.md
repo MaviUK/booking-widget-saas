@@ -14,7 +14,7 @@ Foundation in development. Stripe billing, a production Squeegee connector, and 
 - Tenant isolation is enforced with both application checks and Supabase RLS.
 
 ## Setup
-1. Deploy as a separate Netlify site (do not attach the NI Bin Guy site).
+1. Deploy as a separate Netlify site (do not attach the NI Bin Guy site). The build runs `npm run build` and publishes only `dist/`, never backend source or SQL.
 2. Create a **separate Supabase project**, then apply `supabase/schema.sql`.
 3. Set Netlify Functions environment variables:
    - `SUPABASE_URL`
