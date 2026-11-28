@@ -126,11 +126,63 @@ test('malformed listing results cannot yield a false not_found', async () => {
   assert.equal(result.status, 'needs_review');
   assert.equal(result.reason, 'unexpected_page_shape');
 });
-test('legacy record without a postcode triggers review', async () => {
+test('legacy record sharing a phone but missing a postcode still triggers review', async () => {
   const { request } = mockPages([
     { customers: [{ ...customer, address: { addressDescription: '12 South Road' } }], hasMore: false }
   ]);
   const result = await previewCustomerMatch('example-key', lookup, request);
   assert.equal(result.status, 'needs_review');
-  assert.equal(result.reason, 'legacy_addresses_need_review');
+  assert.equal(result.reason, 'possible_existing_identity');
 });
+
+test('unrelated legacy address without a postcode does not veto a proven match', async () => {
+  const unrelatedLegacy = {
+    ...customer, _id: 'another-account', name: 'Another Customer',
+    email: 'other@example.test', phoneNumber: '07000000000',
+    address: { addressDescription: '11 Unrelated Street' }
+  };
+  const { request, requests } = mockPages([
+    { customers: [unrelatedLegacy], hasMore: true },
+    { customers: [customer], hasMore: false }
+  ]);
+  const result = await previewCustomerMatch('example-key', lookup, request);
+  assert.equal(result.status, 'matched');
+  assert.equal(result.reason, 'property_and_name');
+  assert.equal(result.pagesScanned, 2);
+  assert.deepEqual(requests, [1, 2]);
+});
+
+test('same house and postcode match despite changed email when phone and name match', async () => {
+  const customerWithOldEmail = { ...customer, email: 'old-email@example.test' };
+  const testLookup = {
+    ...lookup, email: 'new-email@example.test',
+    addressLine: '12 S Rd, Bangor'
+  };
+  const { request } = mockPages([
+    { customers: [customerWithOldEmail], hasMore: false }
+  ]);
+  const result = await previewCustomerMatch('example-key', testLookup, request);
+  assert.equal(result.status, 'matched');
+  assert.equal(result.pagesScanned, 1);
+});
+
+test('missing-postcode record with matching phone holds a clear property match for review', async () => {
+  const ambiguous = { ...customer, _id: 'second-account', name: 'Another Name',
+    address: { addressDescription: 'No postcode available' } };
+  const { request } = mockPages([
+    { customers: [customer, ambiguous], hasMore: false }
+  ]);
+  const result = await previewCustomerMatch('example-key', lookup, request);
+  assert.equal(result.status, 'needs_review');
+  assert.equal(result.reason, 'identity_conflict');
+});
+
+test('malformed customer page rows never allow a false not-found result', async () => {
+  const { request } = mockPages([
+    { customers: [null], hasMore: false }
+  ]);
+  const result = await previewCustomerMatch('example-key', lookup, request);
+  assert.equal(result.status, 'needs_review');
+  assert.equal(result.reason, 'malformed_customer_records');
+});
+
