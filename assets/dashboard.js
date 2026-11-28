@@ -233,6 +233,9 @@ function render() {
   const matchReady = b.connected && b.verificationStatus === 'verified';
   el('match-preview-button').disabled = !matchReady;
   el('booking-dry-run-button').disabled = !matchReady;
+  el('send-test-job').disabled = !matchReady;
+  if (matchReady) void loadSupervisedTestStatus().catch(() => {});
+
   el('match-availability').textContent = matchReady
     ? 'Read-only checks are available. No customer information will be stored.'
     : 'Verify your Squeegee API key before checking customers.';
@@ -572,6 +575,97 @@ const dryRunWarnings = {
   subscription_not_active: 'The business subscription is not active.',
   squeegee_booking_writes_disabled: 'Automatic Squeegee writes remain disabled.'
 };
+
+
+async function loadSupervisedTestStatus() {
+  const b = selected();
+  if (!b?.id || !account) return;
+  const token = await accessToken();
+  const r = await fetch('/api/supervised-test-job?businessId=' + encodeURIComponent(b.id), {
+    headers: { Authorization: 'Bearer ' + token }, cache: 'no-store'
+  });
+  if (!r.ok) return;
+  const data = await r.json();
+  if (selectedId !== b.id) return;
+  const statusBox = el('test-job-result');
+  if (data.test) {
+    statusBox.hidden = false;
+    statusBox.classList.toggle('error', data.test.status !== 'verified');
+    statusBox.textContent = data.test.status === 'verified'
+      ? 'The £0 unscheduled test job was verified in Squeegee. Do not schedule or invoice it. No further test can be sent for this business.'
+      : 'A previous test is ' + data.test.status + '. Inspect Squeegee before taking further action. No automatic retry is allowed.';
+    el('send-test-job').disabled = true;
+  } else {
+    statusBox.hidden = true;
+    el('send-test-job').disabled = !(b.connected && b.verificationStatus === 'verified');
+  }
+}
+
+el('send-test-job').addEventListener('click', async () => {
+  const button = el('send-test-job');
+  if (button.disabled || !selectedId) return;
+  const box = el('test-job-result');
+  box.hidden = false;
+  box.classList.remove('error');
+  if (!el('test-job-ack').checked ||
+      el('test-job-confirmation').value.trim() !== 'CREATE UNSCHEDULED TEST JOB') {
+    box.classList.add('error');
+    box.textContent = 'Tick the acknowledgement and type the exact confirmation phrase.';
+    return;
+  }
+  if (!el('match-service').value || !el('dry-run-date').value) {
+    box.classList.add('error');
+    box.textContent = 'Choose a mapped one-off service and a proposed date above. No date will be sent to Squeegee.';
+    return;
+  }
+  // Confirm at click time: browser confirmations are only UX; the server
+  // independently enforces auth, zero-price, no schedule and single attempt.
+  if (!confirm('This will create ONE REAL UNSCHEDULED £0 Squeegee test job on the existing customer. It could trigger Squeegee notifications. Proceed?')) return;
+  const businessId = selectedId;
+  button.disabled = true;
+  button.textContent = 'Sending one test…';
+  box.textContent = 'Checking customer, jobs and a one-time reservation. A single job may be sent; never retry if the outcome is uncertain.';
+  try {
+    const token = await accessToken();
+    const booking = {
+      customerName: el('match-name').value.trim(),
+      addressLine: el('match-address').value.trim(),
+      postcode: el('match-postcode').value.trim(),
+      email: el('match-email').value.trim(),
+      phone: el('match-phone').value.trim(),
+      serviceId: el('match-service').value
+    };
+    const result = await fetch('/api/supervised-test-job', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+      body: JSON.stringify({
+        businessId, booking, proposedDate: el('dry-run-date').value,
+        confirmation: 'CREATE UNSCHEDULED TEST JOB', acknowledged: true
+      })
+    });
+    const data = await result.json().catch(() => ({}));
+    if (result.status === 401) {
+      logOut();
+      throw new Error('Your session expired. Sign in to inspect the test status.');
+    }
+    if (!result.ok && result.status !== 202) throw new Error(data.error || 'Test was blocked. No job was confirmed.');
+    box.classList.toggle('error', data.status !== 'verified');
+    box.textContent = data.message || 'Test status: ' + (data.status || 'unknown');
+    if (data.jobId && data.status === 'verified') {
+      box.textContent += ' Squeegee test job ID: ' + data.jobId;
+    }
+  } catch (error) {
+    box.classList.add('error');
+    box.textContent = (error.message || 'Unknown response') +
+      ' If a test may have been sent, check Squeegee before trying anything else.';
+  } finally {
+    button.textContent = 'Send one £0 unscheduled test job';
+    button.disabled = true;
+    // Explicitly query the permanent claim after any response. Never
+    // automatically resubmit this POST.
+    try { await loadSupervisedTestStatus(); } catch {}
+  }
+});
 
 el('booking-dry-run-button').addEventListener('click', async () => {
   const button = el('booking-dry-run-button');
