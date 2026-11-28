@@ -523,7 +523,13 @@ const matchReasons = {
   missing_pagination_token: 'Squeegee omitted the pagination identifier.',
   pagination_token_changed: 'The pagination identifier changed unexpectedly.',
   unexpected_empty_page: 'Squeegee returned an empty page while reporting more customers.',
-  too_many_candidates: 'Too many possible matches to classify safely.'
+  too_many_candidates: 'Too many possible matches to classify safely.',
+  malformed_customer_records: 'One or more Squeegee customer records were unreadable.',
+  invalid_property: 'The house number and postcode could not be matched reliably.',
+  property_and_name: 'Exactly one active customer matched the property and name.',
+  inactive_existing_customer: 'An existing matching account is inactive.',
+  complete_scan_no_match: 'The complete customer scan found no matching account.',
+  unknown_reason: 'The exact reason is unavailable; keep the booking on hold.'
 };
 el('match-service').addEventListener('change', () => {
   const b = selected();
@@ -531,6 +537,30 @@ el('match-service').addEventListener('change', () => {
     !(b?.connected && b?.verificationStatus === 'verified' && el('match-service').value);
   el('booking-dry-run-result').hidden = true;
 });
+
+const dryRunJobReasons = {
+  same_squeegee_service_exists: 'The selected service already exists on this customer.',
+  mapped_service_not_in_existing_jobs: 'No exact mapped-service duplicate was found.',
+  invalid_customer_or_service_id: 'The customer or service reference was invalid.',
+  customer_lookup_unavailable: 'The individual Squeegee customer record could not be loaded.',
+  missing_view_customer_permission: 'The API key needs permission to view individual customers.',
+  customer_lookup_invalid_response: 'Squeegee returned an unexpected customer-detail response.',
+  customer_id_mismatch: 'Squeegee returned a different customer record.',
+  customer_address_changed: 'The individual customer address no longer matches the lookup.',
+  customer_status_changed: 'The customer is not currently active.',
+  jobs_not_included: 'Squeegee did not include a readable job list.',
+  job_list_too_large: 'Too many jobs to inspect safely.',
+  unreadable_job_services: 'The existing job services are incomplete or unreadable.',
+  ambiguous_job_service_id: 'An existing job has conflicting service references.',
+  ambiguous_matched_customer: 'The matched customer reference was ambiguous.',
+  unknown_reason: 'Existing jobs could not be verified.'
+};
+const incompleteScanReasons = new Set([
+  'scan_time_limit', 'scan_page_limit', 'squeegee_temporarily_unavailable',
+  'squeegee_rate_limited', 'squeegee_unavailable', 'unexpected_response',
+  'unexpected_page_shape', 'missing_pagination_token',
+  'pagination_token_changed', 'unexpected_empty_page', 'too_many_candidates'
+]);
 
 const dryRunWarnings = {
   customer_match_not_confirmed: 'Customer identity has not been safely confirmed.',
@@ -590,20 +620,41 @@ el('booking-dry-run-button').addEventListener('click', async () => {
       ? 'One-off' : 'Every ' + data.service.frequencyInterval + ' week(s)';
     const warnings = (data.warnings || [])
       .map(code => dryRunWarnings[code] || 'An additional check is required.');
+    const matchLabels = {
+      matched: 'Matched',
+      needs_review: 'Needs review',
+      reactivation_required: 'Reactivation required',
+      not_found: 'Not found'
+    };
+    const jobLabels = {
+      duplicate: 'Duplicate found',
+      no_exact_duplicate: 'No exact service-ID duplicate',
+      unknown: 'Needs manual review',
+      not_checked: 'Not checked'
+    };
+    const matchReason = matchReasons[data.match.reason] ||
+      'This result could not be classified; no changes were made.';
+    const jobReason = dryRunJobReasons[data.match.jobReason];
+    const incomplete = incompleteScanReasons.has(data.match.reason);
     resultBox.classList.toggle('error', data.status !== 'review_required');
     resultBox.textContent = [
       'DRY RUN ONLY — NO BOOKING CREATED',
       'Website service: ' + data.service.name,
-      'Verified price: ' + money,
+      'Saved website price: ' + money,
       'Frequency: ' + frequency,
-      'Proposed initial date: ' + data.service.firstAppointmentDate,
-      'Customer result: ' + data.match.status,
-      'Job check: ' + data.match.jobCheck,
-      'Pages scanned: ' + data.match.pagesScanned,
+      'Proposed initial date (not independently verified): ' + data.service.firstAppointmentDate,
+      '',
+      'Customer result: ' + (matchLabels[data.match.status] || 'Unknown'),
+      'Reason: ' + matchReason,
+      'Diagnostic code: ' + (data.match.reason || 'not_provided'),
+      (incomplete ? 'Scan interrupted after ' : 'Pages checked: ') + data.match.pagesScanned,
+      'Job check: ' + (jobLabels[data.match.jobCheck] || 'Not checked') +
+        (data.match.jobReason && data.match.jobReason !== 'not_checked'
+          ? ' — ' + (jobReason || 'Manual review required.') : ''),
       '',
       data.status === 'review_required'
         ? 'Result: customer and exact service checked; manual approval and safety checks are still required.'
-        : 'Result: held — resolve the issues before a supervised booking test.',
+        : 'Result: held — resolve the reason above before a supervised booking test.',
       ...warnings.map(w => '• ' + w)
     ].join('\n');
   } catch (error) {
