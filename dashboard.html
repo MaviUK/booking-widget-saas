@@ -64,16 +64,16 @@
                   <select id="form-booking-layout">
                     <option value="cards">Service cards (current layout)</option>
                     <option value="dropdown">Single service dropdown</option>
-                    <option value="grouped">Grouped dropdowns (bin colour, then frequency)</option>
+                    <option value="grouped">Colour → frequency (2 dropdowns)</option>
+                    <option value="grouped_nested">Colour → bin type / size → frequency (3 dropdowns)</option>
                   </select>
                 </label>
                 <p class="hint" id="form-layout-hint" aria-live="polite">Choose how services are displayed on your website.</p>
                 <div id="form-group-label-fields" class="field-stack" hidden>
                   <label>First dropdown label<input id="form-group-label" maxlength="50" value="Bin colour"></label>
-                  <label class="check"><input id="form-grouped-subcategory" type="checkbox"> Add a bin type / size dropdown</label>
                   <div id="form-subgroup-label-fields" class="field-stack" hidden>
                     <label>Second dropdown label<input id="form-subgroup-label" maxlength="50" value="Bin type / size"></label>
-                    <p class="hint">Set your own categories on each booking option below, such as Household, Commercial under 360L, Commercial 660L or Commercial 1100L. Only categories you configure for the selected colour appear to customers.</p>
+                    <p class="hint">Set your own categories on each booking option below, such as Household, Commercial under 360L, Commercial 660L or Commercial 1100L. Only categories you configure for the selected colour appear to customers. If just one type is available it is selected automatically.</p>
                   </div>
                   <label>Final dropdown label<input id="form-frequency-label" maxlength="50" value="Cleaning frequency"></label>
                   <p class="hint">Use the same first group for related options, for example Black for household Black and commercial Black. Customers then choose the available type (if enabled), frequency and price.</p>
@@ -168,6 +168,6 @@
       </div>
     </section>
   </main>
-  <script type="module" src="/assets/dashboard.js?v=subcategory-20261129"></script>
+  <script type="module" src="/assets/dashboard.js?v=layout-choice-20261129"></script>
 </body>
 </html>

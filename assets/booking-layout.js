@@ -6,6 +6,22 @@ export const DEFAULT_SUBGROUP_LABEL = 'Bin type / size';
 export const DEFAULT_FREQUENCY_LABEL = 'Cleaning frequency';
 export const MAX_GROUP_LENGTH = 50;
 
+// The form designer presents the two grouped variants as separate choices.
+// Keep the existing persisted layout + subcategory flag for compatibility.
+export const DESIGNER_LAYOUTS = [...BOOKING_LAYOUTS, 'grouped_nested'];
+
+export function designerLayoutValue(settings) {
+  if (settings?.bookingLayout === 'grouped' && settings.groupedSubcategory === true) return 'grouped_nested';
+  return BOOKING_LAYOUTS.includes(settings?.bookingLayout) ? settings.bookingLayout : 'cards';
+}
+
+export function layoutFromDesignerChoice(value) {
+  if (!DESIGNER_LAYOUTS.includes(value)) throw new Error('Choose a valid booking form layout');
+  return value === 'grouped_nested'
+    ? { bookingLayout: 'grouped', groupedSubcategory: true }
+    : { bookingLayout: value, groupedSubcategory: false };
+}
+
 export function cleanGroup(value) {
   if (typeof value !== 'string') return '';
   return value.trim().replace(/\s+/g, ' ').slice(0, MAX_GROUP_LENGTH);
@@ -44,7 +60,15 @@ export function groupBookingServices(services, level = 'group') {
   return [...grouped.values()];
 }
 
-/** Second-dropdown labels distinguish multiple services with the same frequency.
+/** A sole configured type is unambiguous, even when it has several frequencies.
+ * Never carry a type selection across colour changes with multiple choices.
+ */
+export function subgroupSelectionForGroup(group) {
+  const subgroups = groupBookingServices(group?.services || [], 'subgroup');
+  return { subgroups, selectedKey: subgroups.length === 1 ? subgroups[0].key : '' };
+}
+
+/** Final-dropdown labels distinguish multiple services with the same frequency.
  * Option values are always independent website service IDs, not group names.
  */
 export function groupedServiceOptions(services, formatPrice) {

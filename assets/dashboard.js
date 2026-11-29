@@ -1,7 +1,7 @@
 import { parseAuthRedirect, passwordValidationError, recoveryEndpoint } from './auth-recovery.js';
 import { eligibleSqueegeeJobChoices } from './test-job-choices.js?v=full-catalog-20261129';
 import { MAX_SERVICES, makeServiceDrafts, newServiceDraft, changeServiceMapping, serviceSettingsFromDrafts } from './service-designer.js?v=subcategory-20261129';
-import { bookingLayoutSettings, cleanGroup, DEFAULT_GROUP_LABEL, DEFAULT_SUBGROUP_LABEL, DEFAULT_FREQUENCY_LABEL, MAX_GROUP_LENGTH } from './booking-layout.js?v=subcategory-20261129';
+import { bookingLayoutSettings, designerLayoutValue, layoutFromDesignerChoice, cleanGroup, DEFAULT_GROUP_LABEL, DEFAULT_SUBGROUP_LABEL, DEFAULT_FREQUENCY_LABEL, MAX_GROUP_LENGTH } from './booking-layout.js?v=layout-choice-20261129';
 import { FREQUENCY_TYPES, MAX_INTERVAL, readFrequency, frequencyLabel } from './frequency.js?v=flex-frequency-20261129';
 const el = (id) => document.getElementById(id);
 let client = null;
@@ -220,8 +220,8 @@ function refreshGroupSuggestions() {
 }
 function refreshLayoutControls() {
   const layout = el('form-booking-layout').value;
-  const grouped = layout === 'grouped';
-  const nested = grouped && el('form-grouped-subcategory').checked;
+  const nested = layout === 'grouped_nested';
+  const grouped = layout === 'grouped' || nested;
   el('form-group-label-fields').hidden = !grouped;
   el('form-subgroup-label-fields').hidden = !nested;
   el('form-layout-hint').textContent = grouped
@@ -234,8 +234,9 @@ function refreshLayoutControls() {
   renderServiceMappings();
 }
 function renderServiceMappings() {
-  const grouped = el('form-booking-layout').value === 'grouped';
-  const nested = grouped && el('form-grouped-subcategory').checked;
+  const layout = el('form-booking-layout').value;
+  const nested = layout === 'grouped_nested';
+  const grouped = layout === 'grouped' || nested;
   refreshGroupSuggestions();
   const container = el('squeegee-mapping-list');
   const current = selected();
@@ -491,9 +492,8 @@ function render() {
   el('form-email-required').value = String(s.emailRequired !== false);
   el('form-phone-required').checked = s.phoneRequired === true;
   el('form-notes-enabled').checked = s.notesEnabled !== false;
-  el('form-booking-layout').value = ['cards', 'dropdown', 'grouped'].includes(s.bookingLayout) ? s.bookingLayout : 'cards';
+  el('form-booking-layout').value = designerLayoutValue(s);
   el('form-group-label').value = s.groupLabel || DEFAULT_GROUP_LABEL;
-  el('form-grouped-subcategory').checked = s.groupedSubcategory === true;
   el('form-subgroup-label').value = s.subgroupLabel || DEFAULT_SUBGROUP_LABEL;
   el('form-frequency-label').value = s.frequencyLabelText || DEFAULT_FREQUENCY_LABEL;
   serviceDrafts = makeServiceDrafts(s.services);
@@ -674,9 +674,8 @@ el('settings-form').addEventListener('submit', async (event) => {
   try {
     const services = serviceSettingsFromDrafts(serviceDrafts);
     const layoutSettings = bookingLayoutSettings({
-      bookingLayout: el('form-booking-layout').value,
+      ...layoutFromDesignerChoice(el('form-booking-layout').value),
       groupLabel: el('form-group-label').value,
-      groupedSubcategory: el('form-grouped-subcategory').checked,
       subgroupLabel: el('form-subgroup-label').value,
       frequencyLabelText: el('form-frequency-label').value
     }, services);
@@ -696,7 +695,6 @@ el('settings-form').addEventListener('submit', async (event) => {
 });
 el('form-booking-layout').addEventListener('change', refreshLayoutControls);
 el('form-group-label').addEventListener('change', refreshLayoutControls);
-el('form-grouped-subcategory').addEventListener('change', refreshLayoutControls);
 el('form-subgroup-label').addEventListener('change', refreshLayoutControls);
 el('import-squeegee-service').addEventListener('change', () => {
   el('add-squeegee-service').disabled = !el('import-squeegee-service').value ||

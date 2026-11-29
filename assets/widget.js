@@ -1,5 +1,5 @@
 import { readFrequency, frequencyLabel } from './frequency.js?v=flex-frequency-20261129';
-import { groupBookingServices, groupedServiceOptions, DEFAULT_GROUP_LABEL, DEFAULT_SUBGROUP_LABEL, DEFAULT_FREQUENCY_LABEL } from './booking-layout.js?v=subcategory-20261129';
+import { groupBookingServices, subgroupSelectionForGroup, groupedServiceOptions, DEFAULT_GROUP_LABEL, DEFAULT_SUBGROUP_LABEL, DEFAULT_FREQUENCY_LABEL } from './booking-layout.js?v=layout-choice-20261129';
 
 import { MAX_BOOKING_LINES, MAX_BOOKING_QUANTITY, bookingQuantity, buildBookingCart, frequencySubtotals } from './booking-cart.js?v=empty-date-20261129';
 import { emptyDateBounds, validateNextEmptyDate, formatEmptyDate } from './booking-date.js?v=empty-date-20261129';
@@ -85,11 +85,15 @@ function serviceSelectors(settings, formatPrice, quantityField, onChange) {
     function updateGroup() {
       if (nested) {
         const selected = groups.find(item => item.key === group.value);
-        subgroups = groupBookingServices(selected?.services || [], 'subgroup');
-        subgroup.replaceChildren(selectOption('', selected
+        const result = subgroupSelectionForGroup(selected);
+        subgroups = result.subgroups;
+        subgroup.replaceChildren();
+        // A single type needs no placeholder or additional customer action.
+        if (!result.selectedKey) subgroup.append(selectOption('', selected
           ? 'Select ' + (settings.subgroupLabel || DEFAULT_SUBGROUP_LABEL).toLowerCase()
           : 'Choose a group first'));
         for (const item of subgroups) subgroup.append(selectOption(item.key, item.label));
+        subgroup.value = result.selectedKey;
         subgroup.disabled = !subgroups.length;
       }
       // Changing any upstream choice discards the previous service ID.

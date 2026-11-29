@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { bookingLayoutSettings, groupBookingServices, groupedServiceOptions } from '../assets/booking-layout.js';
+import { bookingLayoutSettings, groupBookingServices, groupedServiceOptions, subgroupSelectionForGroup, designerLayoutValue, layoutFromDesignerChoice } from '../assets/booking-layout.js';
 import { normaliseSettings, publicSettings, defaultSettings, normaliseBooking } from '../lib/core.mjs';
 import { makeServiceDrafts, serviceSettingsFromDrafts } from '../assets/service-designer.js';
 const external = '11111111-1111-4111-8111-111111111111';
@@ -103,4 +103,34 @@ test('posted group, size and price do not override the configured service',()=>{
   const result=normaliseBooking({customerName:'Test Name',email:'test@example.com',addressLine:'12 Test Road',postcode:'BT20 1AB',serviceId:'black-large',group:'Blue',subgroup:'Household',pricePence:1},s);
   assert.equal(result.pricePence,3500);
   assert.equal(result.serviceId,'black-large');
+});
+
+test('the designer directly selects either grouped layout and reads old configurations correctly',()=>{
+  assert.equal(designerLayoutValue({bookingLayout:'grouped'}),'grouped');
+  assert.equal(designerLayoutValue({bookingLayout:'grouped',groupedSubcategory:true}),'grouped_nested');
+  assert.equal(designerLayoutValue({bookingLayout:'cards',groupedSubcategory:true}),'cards');
+  assert.equal(designerLayoutValue({}),'cards');
+  for(const value of ['cards','dropdown','grouped','grouped_nested']){
+    const config=layoutFromDesignerChoice(value);
+    const saved=normaliseSettings({...defaultSettings,...config,services:nestedEntries});
+    assert.equal(designerLayoutValue(saved),value);
+    assert.equal(saved.groupedSubcategory,value==='grouped_nested');
+  }
+  assert.throws(()=>layoutFromDesignerChoice('unknown'),/layout/);
+});
+test('only one configured type auto-selects, even with multiple frequencies for that type',()=>{
+  const colours=groupBookingServices(nestedEntries);
+  const black=subgroupSelectionForGroup(colours[0]);
+  assert.equal(black.selectedKey,'');
+  assert.equal(black.subgroups.length,3);
+  const blue=subgroupSelectionForGroup(colours[1]);
+  assert.equal(blue.selectedKey,'commercial 660l');
+  assert.equal(blue.subgroups.length,1);
+  const household=subgroupSelectionForGroup({services:nestedEntries.slice(0,2)});
+  assert.equal(household.selectedKey,'household');
+  assert.equal(household.subgroups[0].services.length,2);
+  assert.equal(groupedServiceOptions(household.subgroups[0].services,format).length,2);
+  assert.deepEqual(subgroupSelectionForGroup(undefined),{subgroups:[],selectedKey:''});
+  // Switching from a single type to a multi-type colour must clear the type.
+  assert.equal(subgroupSelectionForGroup(colours[0]).selectedKey,'');
 });
