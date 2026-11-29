@@ -175,6 +175,46 @@
   <button type="button" class="button button-outline" id="production-history">Refresh booking history</button>
   <div id="production-history-result" class="match-result" role="status" hidden></div>
 </section>
+<section class="panel" id="scheduled-test-panel">
+  <div class="panel-heading"><span class="panel-icon">✓</span><div><h2>Controlled scheduled Squeegee test</h2><p>One dedicated test customer, four separate £0 jobs, no public bookings.</p></div></div>
+  <p class="hint">Real records will be created only when you explicitly confirm each step. Use an unused address you control and an existing non-operational test job group. No email or phone will be sent. Keep tests out of live rounds and remove them manually afterwards.</p>
+  <button id="scheduled-refresh" type="button" class="button button-outline">Refresh test status</button>
+  <div id="scheduled-setup" class="field-stack" hidden>
+    <button id="scheduled-catalogue" type="button" class="button button-outline">Load current Squeegee services and job groups</button>
+    <label>Dedicated test address<input id="scheduled-address" maxlength="100" autocomplete="off" placeholder="Unused address you control"></label>
+    <label>Postcode<input id="scheduled-postcode" maxlength="10" autocomplete="off"></label>
+    <label>One-off test service<select id="scheduled-oneoff"><option value="">Load services first</option></select></label>
+    <label>Four-weekly test service<select id="scheduled-recurring"><option value="">Load services first</option></select></label>
+    <label>Non-operational test group<select id="scheduled-group"><option value="">Load groups first</option></select></label>
+    <label>First test date (at least 7 days ahead)<input id="scheduled-date-one" type="date"></label>
+    <label>Different second test date<input id="scheduled-date-two" type="date"></label>
+    <label>Expected one-off duration (minutes)<input id="scheduled-minutes-one" type="number" min="1" max="480" step="1"></label>
+    <label>Expected recurring duration (minutes)<input id="scheduled-minutes-recurring" type="number" min="1" max="480" step="1"></label>
+    <label class="check"><input id="scheduled-prepare-ack" type="checkbox"> I control this unused test address, have selected a non-operational group, approve creating one real test customer and will remove all test records.</label>
+    <button id="scheduled-prepare" type="button" class="button button-outline" disabled>Create dedicated test customer</button>
+  </div>
+  <div id="scheduled-result" class="match-result" role="status" aria-live="polite">Checking test status…</div>
+  <div id="scheduled-job-step" class="field-stack" hidden>
+    <label class="check"><input id="scheduled-job-ack" type="checkbox"> I approve creating this one real, scheduled £0 test job. It must not be visited, cleaned, invoiced or charged.</label>
+    <button id="scheduled-create-job" type="button" class="button button-outline" disabled>Create next £0 test job</button>
+  </div>
+  <div id="scheduled-observe-step" class="field-stack" hidden>
+    <h3>Inspect this job directly in Squeegee</h3>
+    <p class="hint">The API confirms the new job's identifier, service, price and group, but not its appointment or recurrence. Enter the actual values, not the expected ones.</p>
+    <label>Actual first appointment date<input id="scheduled-observed-date" type="date"></label>
+    <label>Actual frequency<select id="scheduled-observed-frequency"><option value="">Select actual frequency</option><option value="adhoc">One-off</option><option value="weeks">Every X weeks</option><option value="other">Other / unexpected</option></select></label>
+    <label>Actual repeat interval (weeks, if recurring)<input id="scheduled-observed-interval" type="number" min="1" max="365"></label>
+    <label>Actual job duration (minutes)<input id="scheduled-observed-minutes" type="number" min="1" max="480"></label>
+    <label>Does actual job group match?<select id="scheduled-observed-group"><option value="">Select</option><option value="yes">Yes</option><option value="no">No</option></select></label>
+    <label class="check"><input id="scheduled-observe-ack" type="checkbox"> I personally inspected this exact job in Squeegee.</label>
+    <button id="scheduled-observe" type="button" class="button button-outline" disabled>Record actual result</button>
+  </div>
+  <div id="scheduled-cleanup-step" class="field-stack" hidden>
+    <p class="hint">Remove the dedicated customer and test jobs manually from Squeegee. This does not delete anything or unlock public bookings.</p>
+    <label class="check"><input id="scheduled-cleanup-ack" type="checkbox"> I checked the account and manually removed all records from this test.</label>
+    <button id="scheduled-cleanup" type="button" class="button button-outline" disabled>Record cleanup confirmation</button>
+  </div>
+</section>
 <section class="panel">
               <div class="panel-heading"><span class="panel-icon">⌕</span><div><h2>Test customer matching</h2><p>Read-only check for an existing Squeegee customer.</p></div></div>
               <p class="hint">Use a customer record you are authorised to access. This checks an address and contact details without creating or changing anything. No customer details are saved or shown in the result.</p>
@@ -233,6 +273,6 @@
       </div>
     </section>
   </main>
-  <script type="module" src="/assets/dashboard.js?v=stage4-engine"></script>
+  <script type="module" src="/assets/dashboard.js?v=stage4-scheduled-verification"></script>
 </body>
 </html>

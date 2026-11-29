@@ -512,6 +512,7 @@ function render(resetSettings = false) {
   if (!b) return;
   const s = b.settings;
   renderProductionPanel(b);
+  renderScheduledPanel(b);
   el('subscription-status').textContent = b.subscription.status.replace(/_/g, ' ');
   el('subscription-detail').textContent = 'Server-side payment verification';
   const connectionLabels = {
@@ -1451,3 +1452,114 @@ el('production-history').addEventListener('click',async()=>{
     productionOutput('production-history-result',lines.length?lines.join('\n'):'No production bookings recorded.');
   }catch(e){if(selectedId===businessId)productionOutput('production-history-result',e.message,true);}
 });
+
+ 
+// A scheduled test is deliberately separate from production and the original
+// single unscheduled test. Only an authenticated owner can authorise each POST.
+let scheduledBusiness=null,scheduledRun=null,scheduledLoaded=false,scheduledBusy=false,scheduledCatalogueLoaded=false;
+const scheduledFields=['scheduled-prepare','scheduled-create-job','scheduled-observe','scheduled-cleanup'];
+async function scheduledRequest(action,fields={},businessId=selectedId){
+ const token=await accessToken();
+ const r=await fetch('/api/scheduled-booking-test',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({businessId,action,...fields}),cache:'no-store'});
+ const data=await r.json().catch(()=>({}));
+ if(!r.ok)throw new Error(data.error||'Scheduled test unavailable.');
+ return data;
+}
+function scheduledOptions(id,entries,label){
+ const select=el(id);select.replaceChildren();
+ const blank=document.createElement('option');blank.value='';blank.textContent=label;select.append(blank);
+ for(const entry of entries){const o=document.createElement('option');o.value=entry.id;o.textContent=entry.description;select.append(o);}
+}
+function scheduledButtons(){
+ const connected=selected()?.connected&&selected()?.verificationStatus==='verified';
+ const ready=connected&&scheduledLoaded&&!scheduledBusy;
+ el('scheduled-refresh').disabled=scheduledBusy;
+ el('scheduled-catalogue').disabled=!ready;
+ el('scheduled-prepare').disabled=!(ready&&!scheduledRun&&scheduledCatalogueLoaded&&el('scheduled-prepare-ack').checked);
+ el('scheduled-create-job').disabled=!(ready&&scheduledRun?.state==='ready'&&el('scheduled-job-ack').checked);
+ el('scheduled-observe').disabled=!(ready&&scheduledRun?.state==='job_visible'&&el('scheduled-observe-ack').checked);
+ el('scheduled-cleanup').disabled=!(ready&&scheduledRun&&!scheduledRun.cleanup_confirmed_at&&['completed','review','customer_uncertain'].includes(scheduledRun.state)&&el('scheduled-cleanup-ack').checked);
+}
+function displayScheduled(run){
+ scheduledRun=run;scheduledLoaded=true;
+ el('scheduled-setup').hidden=!!run;
+ el('scheduled-job-step').hidden=run?.state!=='ready';
+ el('scheduled-observe-step').hidden=run?.state!=='job_visible';
+ el('scheduled-cleanup-step').hidden=!run||!!run.cleanup_confirmed_at||!['completed','review','customer_uncertain'].includes(run.state);
+ for(const id of ['scheduled-prepare-ack','scheduled-job-ack','scheduled-observe-ack','scheduled-cleanup-ack'])el(id).checked=false;
+ for(const id of ['scheduled-observed-date','scheduled-observed-frequency','scheduled-observed-interval','scheduled-observed-minutes','scheduled-observed-group'])el(id).value='';
+ if(!run){productionOutput('scheduled-result','No scheduled test has been reserved. Load the catalogue to begin.');scheduledButtons();return;}
+ const next=run.jobs.find(j=>j.status==='pending');
+ const visible=run.jobs.find(j=>j.status==='visible');
+ let lines=['Test reference: '+run.run_id,'Customer: '+run.customer_name+(run.customer_id?' / '+run.customer_id:''),'State: '+run.state.replace(/_/g,' ')];
+ for(const j of run.jobs){
+  lines.push('Job '+j.ordinal+' — '+j.name+' — £0 — '+j.firstCleaningDate+' — '+(j.frequencyType==='weeks'?'every 4 weeks':'one-off')+' — expected '+j.expectedMinutes+' min — '+j.status+(j.externalJobId?' / '+j.externalJobId:''));
+  if(j.observation){const o=j.observation;lines.push('Observed: '+o.actualDate+' / '+o.actualFrequency+(o.actualInterval?' '+o.actualInterval:'')+' / '+o.actualMinutes+' min / group '+(o.groupMatches?'matches':'differs')+(j.mismatches?.length?' / mismatches: '+j.mismatches.join(', '):''));}
+ }
+ if(run.state==='ready'&&next)lines.push('Next: job '+next.ordinal+'. Approve only when ready.');
+ if(run.state==='job_visible'&&visible)lines.push('Inspect job '+visible.ordinal+' in Squeegee before continuing.');
+ if(run.state==='job_attempted'||run.state==='customer_attempted')lines.push('A write was reserved or attempted. If interrupted, inspect Squeegee manually. Never repeat it.');
+ if(run.failure_code)lines.push('Review: '+run.failure_code);
+ if(run.cleanup_confirmed_at)lines.push('Owner confirmed manual cleanup.');
+ if(run.state==='completed')lines.push('All four job observations match. Public booking activation remains locked.');
+ productionOutput('scheduled-result',lines.join('\n'),['review','customer_uncertain','job_attempted','customer_attempted'].includes(run.state));scheduledButtons();
+}
+function renderScheduledPanel(b){
+ if(scheduledBusiness!==b.id){
+  scheduledBusiness=b.id;scheduledRun=null;scheduledLoaded=false;scheduledBusy=false;scheduledCatalogueLoaded=false;
+  for(const id of ['scheduled-address','scheduled-postcode','scheduled-date-one','scheduled-date-two','scheduled-minutes-one','scheduled-minutes-recurring'])el(id).value='';
+  for(const id of ['scheduled-oneoff','scheduled-recurring','scheduled-group'])scheduledOptions(id,[],'Load catalogue first');
+  for(const id of ['scheduled-setup','scheduled-job-step','scheduled-observe-step','scheduled-cleanup-step'])el(id).hidden=true;
+  void refreshScheduled();
+ }
+ scheduledButtons();
+}
+async function refreshScheduled(){
+ const id=selectedId;if(!id||scheduledBusy)return;
+ scheduledBusy=true;scheduledButtons();
+ try{const data=await scheduledRequest('status',{},id);if(selectedId===id)displayScheduled(data.test);}
+ catch(e){if(selectedId===id){scheduledLoaded=false;productionOutput('scheduled-result',e.message,true);}}
+ finally{if(selectedId===id){scheduledBusy=false;scheduledButtons();}}
+}
+async function scheduledAction(action,fields){
+ const id=selectedId;if(!id||scheduledBusy)return;
+ scheduledBusy=true;scheduledButtons();
+ try{const data=await scheduledRequest(action,fields,id);if(selectedId===id)displayScheduled(data.test);}
+ catch(e){if(selectedId===id){scheduledLoaded=false;productionOutput('scheduled-result',e.message+' Refresh test status before continuing.',true);}}
+ finally{if(selectedId===id){scheduledBusy=false;scheduledButtons();}}
+}
+el('scheduled-refresh').addEventListener('click',refreshScheduled);
+el('scheduled-catalogue').addEventListener('click',async()=>{
+ const id=selectedId;if(!id||scheduledBusy)return;
+ scheduledBusy=true;scheduledButtons();
+ try{
+  const data=await scheduledRequest('catalogue',{},id);if(selectedId!==id)return;
+  if(data.test){displayScheduled(data.test);return;}
+  scheduledOptions('scheduled-oneoff',data.services,'Select one-off service');
+  scheduledOptions('scheduled-recurring',data.services,'Select recurring service');
+  scheduledOptions('scheduled-group',data.jobGroups,'Select a non-operational test group');
+  scheduledCatalogueLoaded=true;
+  productionOutput('scheduled-result',data.jobGroups.length?'Catalogue loaded. Select a test-only job group and enter the expected duration for each service.':'No job groups returned. Create a non-operational test group in Squeegee before proceeding.',!data.jobGroups.length);
+ }catch(e){if(selectedId===id)productionOutput('scheduled-result',e.message,true);}
+ finally{if(selectedId===id){scheduledBusy=false;scheduledButtons();}}
+});
+for(const id of ['scheduled-prepare-ack','scheduled-job-ack','scheduled-observe-ack','scheduled-cleanup-ack'])el(id).addEventListener('change',scheduledButtons);
+el('scheduled-prepare').addEventListener('click',()=>scheduledAction('prepare',{
+ confirmation:'CREATE DEDICATED SCHEDULED TEST',acknowledged:el('scheduled-prepare-ack').checked,
+ addressLine:el('scheduled-address').value,postcode:el('scheduled-postcode').value,oneOffService:el('scheduled-oneoff').value,recurringService:el('scheduled-recurring').value,
+ jobGroup:el('scheduled-group').value,firstDate:el('scheduled-date-one').value,secondDate:el('scheduled-date-two').value,
+ oneOffMinutes:Number(el('scheduled-minutes-one').value),recurringMinutes:Number(el('scheduled-minutes-recurring').value)
+}));
+el('scheduled-create-job').addEventListener('click',()=>scheduledAction('create_job',{
+ confirmation:'CREATE ONE ZERO PRICE TEST JOB',acknowledged:el('scheduled-job-ack').checked,runId:scheduledRun?.run_id,revision:scheduledRun?.revision
+}));
+el('scheduled-observe').addEventListener('click',()=>{
+ const group=el('scheduled-observed-group').value;
+ if(!group){productionOutput('scheduled-result','Select whether the actual group matches.',true);return;}
+ void scheduledAction('observe',{runId:scheduledRun?.run_id,revision:scheduledRun?.revision,observed:el('scheduled-observe-ack').checked,
+ actualDate:el('scheduled-observed-date').value,actualFrequency:el('scheduled-observed-frequency').value,actualInterval:Number(el('scheduled-observed-interval').value),
+ actualMinutes:Number(el('scheduled-observed-minutes').value),groupMatches:group==='yes'});
+});
+el('scheduled-cleanup').addEventListener('click',()=>scheduledAction('cleanup',{
+ confirmation:'MANUALLY REMOVED TEST RECORDS',acknowledged:el('scheduled-cleanup-ack').checked,runId:scheduledRun?.run_id,revision:scheduledRun?.revision
+}));
