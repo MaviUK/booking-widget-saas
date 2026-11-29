@@ -1,6 +1,7 @@
 import { getUser, getOwnerBusiness, db, decrypt, readJSON, response } from '../../lib/server.mjs';
 import { normaliseBooking } from '../../lib/core.mjs';
 import { getSqueegeeServices } from '../../lib/squeegee.mjs';
+import { resolveSqueegeeTestService } from '../../assets/test-job-choices.js';
 import { previewCustomerMatch } from '../../lib/squeegee-customers.mjs';
 import { validateTestDate, ukToday } from '../../lib/booking-dry-run.mjs';
 import { buildUnscheduledTestJob, postSingleTestJob, verifyPostedTestJob } from '../../lib/squeegee-test-job.mjs';
@@ -47,28 +48,29 @@ export default async (req) => {
       db('/integration_credentials?business_id=eq.' + business.id + '&select=cipher_text,iv,verification_status')
     ]);
     const settings = forms?.[0]?.settings;
-    if (!settings?.services || !keys?.length || keys[0].verification_status !== 'verified') {
+    if (!settings || !keys?.length || keys[0].verification_status !== 'verified') {
       return response({ error: 'The form and verified Squeegee connection are required.' }, 422);
+    }
+    // Verify the selected Squeegee UUID against this owner's fresh catalogue.
+    // Website mappings and normal booking cadence are irrelevant to an
+    // explicitly authorised £0 unscheduled test.
+    const apiKey = await decrypt(keys[0]);
+    const catalog = await getSqueegeeServices(apiKey);
+    const service = resolveSqueegeeTestService(catalog, body.squeegeeServiceId);
+    if (!service) {
+      return response({ error: 'Choose a supported service from the current Squeegee catalogue.' }, 422);
     }
     let booking, proposedDate;
     try {
-      booking = normaliseBooking(body.booking, settings);
-      // This test job deliberately has NO appointment date. Record the
-      // owner's optional preview date (or today) for audit only; never pass
-      // this value to the Squeegee job-creation payload.
+      // Reuse existing contact validation without trusting a browser price,
+      // cadence or website service mapping.
+      booking = normaliseBooking({ ...body.booking, serviceId: service.id }, {
+        ...settings,
+        services: [{ id: service.id, pricePence: 0, cadence: 'one_off' }]
+      });
+      // Audit only: never include the date in the Squeegee POST.
       proposedDate = validateTestDate(body.proposedDate || ukToday());
     } catch (error) { return response({ error: error.message }, 400); }
-    const service = settings.services.find(s => s.id === booking.serviceId);
-    if (!service || service.cadence !== 'one_off' ||
-        !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(service.squeegeeServiceId || '')) {
-      return response({ error: 'For this first test, choose a mapped one-off service.' }, 422);
-    }
-
-    const apiKey = await decrypt(keys[0]);
-    const catalog = await getSqueegeeServices(apiKey);
-    if (!catalog.some(s => s.id.toLowerCase() === service.squeegeeServiceId.toLowerCase())) {
-      return response({ error: 'The mapped service is no longer in Squeegee.' }, 422);
-    }
 
     let customerId = null;
     const result = await previewCustomerMatch(apiKey, {
@@ -78,7 +80,7 @@ export default async (req) => {
       email: booking.email,
       phone: booking.phone
     }, fetch, {
-      mappedServiceId: service.squeegeeServiceId,
+      mappedServiceId: service.id,
       onConfirmedCustomer: id => { customerId = id; }
     });
     if (result.status !== 'matched' || result.jobCheck?.status !== 'no_exact_duplicate' ||
@@ -97,7 +99,7 @@ export default async (req) => {
         method: 'POST', prefer: 'return=representation',
         body: {
           business_id: business.id,
-          service_id: booking.serviceId,
+          service_id: service.id,
           scheduled_date: proposedDate,
           status: 'reserved'
         }
@@ -130,14 +132,14 @@ export default async (req) => {
       if (transitions?.length !== 1) {
         return response({ status: 'uncertain', message: 'Test reservation changed unexpectedly. No job was sent.' }, 503);
       }
-      const payload = buildUnscheduledTestJob(service.squeegeeServiceId, claim.attempt_id);
+      const payload = buildUnscheduledTestJob(service.id, claim.attempt_id);
       await postSingleTestJob(apiKey, customerId, payload);
       // Verify a newly visible, zero-price, exact-service job; do not assume
       // Squeegee's success response contains a job ID.
-      let jobId = await verifyPostedTestJob(apiKey, customerId, service.squeegeeServiceId);
+      let jobId = await verifyPostedTestJob(apiKey, customerId, service.id);
       if (!jobId) {
         await new Promise(resolve => setTimeout(resolve, 1200));
-        jobId = await verifyPostedTestJob(apiKey, customerId, service.squeegeeServiceId);
+        jobId = await verifyPostedTestJob(apiKey, customerId, service.id);
       }
       if (!jobId) {
         await mark('uncertain', { failure_code: 'job_not_visible_after_post' });

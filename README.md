@@ -33,7 +33,7 @@ The repository is currently public: do not commit passwords, API keys, customer 
 
 ## Supervised job test (beta)
 
-The owner-only dashboard offers **one** explicit Squeegee test per business, and only for a matched existing customer with zero existing jobs. It requires verified API access, a mapped one-off service, a fresh complete customer scan, a read-only job inspection, and a permanent unique reservation in `public.supervised_test_jobs`.
+The owner-only dashboard offers **one** explicit Squeegee test per business, and only for a matched existing customer with zero existing jobs. It requires verified API access, a service selected directly from the current Squeegee catalogue (no website mapping required), a fresh complete customer scan, a read-only job inspection, and a permanent unique reservation in `public.supervised_test_jobs`.
 
 The test sends at most ONE Squeegee `POST /customers/:id/jobs` with `price: 0`, `frequencyType: 'adhoc'`, **no appointment date and no job group**, and unmistakable DO NOT VISIT / CLEAN / INVOICE notes. The proposed preview date is not submitted. It then checks whether one matching zero-price job appears via GET. On any ambiguity, it locks the attempt as uncertain; **never auto-retry**. This is a real Squeegee record and may still trigger downstream notifications, so the owner must click an explicit authorisation control.
 

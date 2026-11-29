@@ -123,7 +123,7 @@
                 <label>Select the job to create
                   <select id="test-job-service" required disabled><option value="">Load Squeegee job types first</option></select>
                 </label>
-                <p id="test-job-service-hint" class="hint">Only verified Squeegee services mapped to a one-off website service can be selected. Existing customer jobs are checked separately for duplicates.</p>
+                <p id="test-job-service-hint" class="hint">Load all services directly from Squeegee. Website service mappings are not needed. Existing customer jobs are checked before creating the test.</p>
                 <label class="check"><input id="test-job-ack" type="checkbox"> I understand this creates one real, unscheduled £0 Squeegee test job on the matched customer, with no automatic retry.</label>
                 <button type="button" class="button button-outline" id="send-test-job" disabled>Create selected £0 test job</button>
                 <div class="match-result" id="test-job-result" role="status" aria-live="polite" hidden></div>
@@ -140,6 +140,6 @@
       </div>
     </section>
   </main>
-  <script type="module" src="/assets/dashboard.js?v=choose-squeegee-job-20261129"></script>
+  <script type="module" src="/assets/dashboard.js?v=full-catalog-20261129"></script>
 </body>
 </html>
