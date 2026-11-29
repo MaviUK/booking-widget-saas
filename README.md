@@ -54,3 +54,13 @@ Existing businesses retain their current layout and defaults. Grouped forms can 
 ### Dashboard navigation
 
 The business workspace is organised into Overview, Services, Layout, Appearance, Squeegee, Testing, Website and Preview tabs. The four configuration tabs share one settings form and save action. Switching tabs does not reset unsaved service drafts. Connection refreshes preserve the current business's draft, and switching business or signing out prompts before discarding it. Preview shows the last saved configuration; save changes first. Validation reveals the tab containing the invalid field. This changes dashboard navigation only, not booking submissions or Squeegee write permissions.
+
+### Stage 4: production booking engine (public writes locked)
+
+The production migration is tracked in `supabase/migrations/20261129120900_stage4_production_booking_ledger.sql`. On a fresh dedicated project, apply the initial `schema.sql` before this migration. On the current BookingFormSqueegee project this migration is already applied; do not run it twice.
+
+The Testing tab includes the owner-only multi-bin preview, activation status, disable control and recent booking history. The preview checks current account service mappings and customer identity using GET only. The public widget and submit endpoint remain disabled. Global connector readiness, scheduling readiness, paid entitlement, verified credentials, service mappings and an exact approved configuration revision must all pass before activation. Saving settings or replacing the credential invalidates an earlier revision approval.
+
+The production engine reserves all bin jobs in one SQL transaction; every external POST is marked attempted before transmission. A failure, timeout or ambiguous response holds the booking. Verified job IDs are preserved; a different reference with the same basket cannot be used to retry. The same-service overlap on an existing customer is held for review; repeated bins selected within a single booking are separate jobs. No automated retries or live scheduling are enabled. Booking-level processing claims can remain locked after an interrupted function, requiring owner reconciliation (not deletion/retry).
+
+Squeegee customer readback can confirm a job's ID, service, price and group, but currently does not verify its first appointment or recurrence. Stage 5 must establish a business-specific scheduling resolver and readback/verification method. The public API frequency `dayOfMonth` is not assumed equivalent to the designer's months option. Until verified, monthly and dated scheduling remain held. Additional real customer/job tests require explicit owner approval.

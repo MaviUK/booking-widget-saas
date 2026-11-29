@@ -160,6 +160,22 @@
 </section>
         <section id="pane-testing" class="dashboard-pane" role="tabpanel" aria-labelledby="tab-testing" hidden>
 <section class="panel">
+  <div class="panel-heading"><span class="panel-icon">✓</span><div><h2>Production booking engine</h2><p>Safe multi-bin booking test and booking history.</p></div></div>
+  <p id="production-status" class="hint" role="status">Checking engine readiness…</p>
+  <label class="check"><input id="production-enabled" type="checkbox" disabled> Enable automatic Squeegee bookings</label>
+  <button class="button button-outline" type="button" id="production-disable">Disable automatic bookings</button>
+  <p class="hint">Activation is locked until the platform, subscription, API key, mappings and scheduling rules have been verified. Tests below only read Squeegee.</p>
+  <h3>Multi-bin dry run</h3>
+  <p class="hint">Enter customer details in Test customer matching below, then select a service, quantity and next emptying date for each bin line. This is a read-only preview using your saved settings.</p>
+  <div id="production-lines" class="field-stack"></div>
+  <button type="button" class="button button-outline" id="production-add">Add another bin line</button>
+  <button type="button" class="button button-primary" id="production-preview" disabled>Run multi-bin dry run</button>
+  <div id="production-result" class="match-result" role="status" aria-live="polite" hidden></div>
+  <h3>Booking history</h3>
+  <button type="button" class="button button-outline" id="production-history">Refresh booking history</button>
+  <div id="production-history-result" class="match-result" role="status" hidden></div>
+</section>
+<section class="panel">
               <div class="panel-heading"><span class="panel-icon">⌕</span><div><h2>Test customer matching</h2><p>Read-only check for an existing Squeegee customer.</p></div></div>
               <p class="hint">Use a customer record you are authorised to access. This checks an address and contact details without creating or changing anything. No customer details are saved or shown in the result.</p>
               <form id="customer-match-form" class="field-stack match-preview-form">
@@ -217,6 +233,6 @@
       </div>
     </section>
   </main>
-  <script type="module" src="/assets/dashboard.js?v=dashboard-tabs-20261129"></script>
+  <script type="module" src="/assets/dashboard.js?v=stage4-engine"></script>
 </body>
 </html>

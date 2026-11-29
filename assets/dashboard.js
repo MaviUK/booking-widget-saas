@@ -511,6 +511,7 @@ function render(resetSettings = false) {
   const b = selected();
   if (!b) return;
   const s = b.settings;
+  renderProductionPanel(b);
   el('subscription-status').textContent = b.subscription.status.replace(/_/g, ' ');
   el('subscription-detail').textContent = 'Server-side payment verification';
   const connectionLabels = {
@@ -1374,3 +1375,79 @@ async function initialize() {
   }
 }
 initialize();
+
+ 
+// Stage 4 controls remain within the existing Testing tab.
+let productionPanelBusiness=null;
+let productionPanelSettings=null;
+async function productionRequest(action,body={},businessId=selectedId){
+  const token=await accessToken();
+  const r=await fetch('/api/production-booking',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({businessId,action,...body}),cache:'no-store'});
+  const data=await r.json().catch(()=>({}));
+  if(!r.ok)throw new Error(data.error||'Production booking check unavailable.');
+  return data;
+}
+function productionOutput(id,message,error=false){
+  const box=el(id);box.hidden=false;box.classList.toggle('error',error);box.textContent=message;box.style.whiteSpace='pre-wrap';
+}
+function addProductionLine(){
+  const lines=el('production-lines');if(lines.children.length>=20)return;
+  const row=document.createElement('div');row.className='field-stack';
+  const label=document.createElement('label');label.textContent='Service';
+  const select=document.createElement('select');select.className='production-service';
+  const none=document.createElement('option');none.value='';none.textContent='Choose mapped service';select.append(none);
+  for(const s of selected()?.settings?.services||[]){
+    if(!s.squeegeeServiceId)continue;const o=document.createElement('option');o.value=s.id;o.textContent=s.name+' — £'+(s.pricePence/100).toFixed(2);select.append(o);
+  }
+  label.append(select);
+  const qlabel=document.createElement('label');qlabel.textContent='Quantity';const qty=document.createElement('input');qty.type='number';qty.min='1';qty.max='100';qty.value='1';qty.className='production-quantity';qlabel.append(qty);
+  const dlabel=document.createElement('label');dlabel.textContent='Next emptying date';const date=document.createElement('input');date.type='date';date.className='production-date';dlabel.append(date);
+  const remove=document.createElement('button');remove.type='button';remove.className='button button-outline';remove.textContent='Remove bin line';remove.addEventListener('click',()=>{if(lines.children.length>1)row.remove();});
+  row.append(label,qlabel,dlabel,remove);lines.append(row);
+}
+async function refreshProductionStatus(businessId){
+  const data=await productionRequest('status',{},businessId);if(selectedId!==businessId)return;
+  const c=data.controls;el('production-enabled').checked=c.enabled;el('production-enabled').disabled=!c.canActivate;
+  el('production-status').textContent=[
+    c.available?'Automatic booking active':'Public bookings disabled',
+    c.verified?'API verified':'API verification required',c.mapped?'Services mapped':'Complete service mappings',
+    c.subscription?'Subscription active':'Subscription inactive',c.schedulingReady?'Schedule verified':'Scheduling verification required',
+    c.approved?'Configuration approved':'Launch approval required'
+  ].join(' · ');
+}
+function renderProductionPanel(b){
+  const fingerprint=JSON.stringify(b.settings?.services||[]);
+  if(productionPanelBusiness!==b.id||productionPanelSettings!==fingerprint){
+    productionPanelBusiness=b.id;productionPanelSettings=fingerprint;el('production-lines').replaceChildren();addProductionLine();
+    el('production-result').hidden=true;el('production-history-result').hidden=true;el('production-enabled').checked=false;el('production-enabled').disabled=true;
+  }
+  el('production-preview').disabled=!b.connected||b.verificationStatus!=='verified';
+  void refreshProductionStatus(b.id).catch(()=>{if(selectedId===b.id){el('production-enabled').disabled=true;el('production-status').textContent='Cannot confirm production status; automatic booking remains locked.';}});
+}
+el('production-add').addEventListener('click',addProductionLine);
+el('production-enabled').addEventListener('change',async()=>{
+  const businessId=selectedId;try{await productionRequest('set_enabled',{enabled:el('production-enabled').checked},businessId);await refreshProductionStatus(businessId);}
+  catch(e){if(selectedId===businessId){el('production-enabled').checked=false;productionOutput('production-result',e.message,true);}}
+});
+el('production-disable').addEventListener('click',async()=>{
+  const businessId=selectedId;try{await productionRequest('set_enabled',{enabled:false},businessId);await refreshProductionStatus(businessId);}
+  catch(e){if(selectedId===businessId)productionOutput('production-result',e.message,true);}
+});
+el('production-preview').addEventListener('click',async()=>{
+  const businessId=selectedId,button=el('production-preview');button.disabled=true;
+  productionOutput('production-result','Running read-only multi-bin checks…');
+  try{
+    const booking={customerName:el('match-name').value,addressLine:el('match-address').value,postcode:el('match-postcode').value,email:el('match-email').value,phone:el('match-phone').value,items:[...el('production-lines').children].map(r=>({serviceId:r.querySelector('.production-service').value,quantity:Number(r.querySelector('.production-quantity').value),nextEmptyDate:r.querySelector('.production-date').value}))};
+    const result=await productionRequest('preview',{booking},businessId);if(selectedId!==businessId)return;
+    const lines=result.jobs.map(j=>'Bin '+j.ordinal+': '+j.name+' — £'+(j.pricePence/100).toFixed(2)+' — '+j.frequencyType+(j.frequencyInterval?' / '+j.frequencyInterval:'')+' — emptying '+j.nextEmptyDate+' — first clean '+(j.firstCleaningDate||'not verified'));
+    productionOutput('production-result',['READ ONLY — no customer or job created','Customer: '+result.match,(result.existingOverlap===true?'Existing same-service job requires review':''),...lines,'Total: £'+((result.totalPricePence||0)/100).toFixed(2),'Booking not approved for production.'].filter(Boolean).join('\n'));
+  }catch(e){if(selectedId===businessId)productionOutput('production-result',e.message,true);}
+  finally{if(selectedId===businessId)button.disabled=false;}
+});
+el('production-history').addEventListener('click',async()=>{
+  const businessId=selectedId;try{
+    const r=await productionRequest('history',{},businessId);if(selectedId!==businessId)return;
+    const lines=r.bookings.flatMap(b=>[b.reference+' — '+b.state+(b.reason?' / '+b.reason:''),...b.jobs.map(j=>'  Bin '+j.ordinal+' — '+j.plan.name+' — '+j.state+(j.external_job_id?' / '+j.external_job_id:'')+(j.failure_code?' / '+j.failure_code:''))]);
+    productionOutput('production-history-result',lines.length?lines.join('\n'):'No production bookings recorded.');
+  }catch(e){if(selectedId===businessId)productionOutput('production-history-result',e.message,true);}
+});
