@@ -107,12 +107,14 @@
               <div class="match-result" id="booking-dry-run-result" role="status" aria-live="polite" hidden></div>
               <div class="supervised-test-block">
                 <h3>One-time Squeegee test job</h3>
-                <p class="hint">Owner only. Uses the matched existing customer and selected mapped one-off service above. The test creates ONE REAL, £0, UNSCHEDULED Squeegee job, clearly marked DO NOT VISIT / CLEAN / INVOICE. Your proposed date is NOT sent to Squeegee. It could still trigger Squeegee notifications; check your account settings. No automatic retry is possible.</p>
-                <label class="check"><input id="test-job-ack" type="checkbox"> I understand this adds a real job to the connected Squeegee account, without an appointment or charge.</label>
-                <label>Type CREATE UNSCHEDULED TEST JOB to authorise
-                  <input id="test-job-confirmation" type="text" autocomplete="off" spellcheck="false" placeholder="CREATE UNSCHEDULED TEST JOB">
+                <p class="hint">Select a service directly from the connected Squeegee account. We check for existing jobs on the matched customer first. This creates ONE REAL £0, UNSCHEDULED test job, marked DO NOT VISIT / CLEAN / INVOICE. It could trigger Squeegee notifications; it cannot be retried automatically.</p>
+                <button type="button" class="button button-outline" id="load-test-job-options">Load job types from Squeegee (read only)</button>
+                <label>Select the job to create
+                  <select id="test-job-service" required disabled><option value="">Load Squeegee job types first</option></select>
                 </label>
-                <button type="button" class="button button-outline" id="send-test-job" disabled>Send one £0 unscheduled test job</button>
+                <p id="test-job-service-hint" class="hint">Only verified Squeegee services mapped to a one-off website service can be selected. Existing customer jobs are checked separately for duplicates.</p>
+                <label class="check"><input id="test-job-ack" type="checkbox"> I understand this creates one real, unscheduled £0 Squeegee test job on the matched customer, with no automatic retry.</label>
+                <button type="button" class="button button-outline" id="send-test-job" disabled>Create selected £0 test job</button>
                 <div class="match-result" id="test-job-result" role="status" aria-live="polite" hidden></div>
               </div>
             </section>
@@ -127,6 +129,6 @@
       </div>
     </section>
   </main>
-  <script type="module" src="/assets/dashboard.js?v=one-shot-test-job-20261128"></script>
+  <script type="module" src="/assets/dashboard.js?v=choose-squeegee-job-20261129"></script>
 </body>
 </html>
