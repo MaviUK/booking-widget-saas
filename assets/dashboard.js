@@ -87,6 +87,16 @@ function processEmailConfirmation() {
 function logOut() {
   account = null;
   recoveryMode = false;
+  customerSearchResults = [];
+  customerSearchBusinessId = null;
+  testJobCatalog = [];
+  testJobCatalogBusinessId = null;
+  serviceCatalog = [];
+  catalogBusinessId = null;
+  el('customer-match-form').reset();
+  el('customer-picker').replaceChildren();
+  el('customer-picker').disabled = true;
+  el('test-job-ack').checked = false;
   sessionStorage.removeItem('bookingkit_session');
   el('signout').hidden = true;
   creating = false;
@@ -472,6 +482,8 @@ el('business-picker').addEventListener('change', () => {
   testJobAlreadyReserved = false;
   customerSearchResults = [];
   customerSearchBusinessId = null;
+  el('test-job-ack').checked = false;
+  el('customer-search').value = '';
   el('customer-picker').replaceChildren();
   el('customer-picker').disabled = true;
   el('customer-search-info').textContent = 'Search Squeegee and select a customer to fill the details automatically.';
