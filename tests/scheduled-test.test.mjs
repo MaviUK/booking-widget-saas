@@ -26,10 +26,11 @@ test('dedicated customer must match exact marker and property, be active and hav
  for(const patch of [{name:'Real customer'},{email:'person@example.invalid'},{status:'inactive'},{address:{addressDescription:'13 Test Road BT20 1AB'}}])assert.equal(dedicatedCustomerMatches({...customer(),...patch},run()),false);
 });
 test('unexpected jobs on test customer stop the test',()=>{
- const j={_id:jobId,services:[regular],price:0,jobGroup:group};
+ const j={_id:jobId,services:[one],price:0,jobGroup:group};
  assert.throws(()=>knownTestJobs(customer([j]),run()));
  const r=run();r.jobs=markJob(r,1,{externalJobId:jobId,status:'verified'});
  assert.equal(knownTestJobs(customer([j]),r).length,1);
+ assert.throws(()=>knownTestJobs(customer([{...j,price:5}]),r));
 });
 test('next write only after previous manual verification; uncertain attempts cannot replay',()=>{
  const r=run();assert.equal(nextScheduledJob(r).ordinal,1);

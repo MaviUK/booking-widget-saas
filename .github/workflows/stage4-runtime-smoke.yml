@@ -9,6 +9,8 @@ on:
       - 'netlify/functions/production-booking.mjs'
       - 'lib/production-runtime.mjs'
       - 'lib/squeegee.mjs'
+      - 'netlify/functions/scheduled-booking-test.mjs'
+      - 'lib/scheduled-test.mjs'
 permissions:
   contents: read
 jobs:
@@ -25,7 +27,7 @@ jobs:
           body='{"widgetId":"11111111-1111-4111-8111-111111111111","clientRef":"22222222-2222-4222-8222-222222222222","booking":{}}'
           ready=false
           for attempt in $(seq 1 12); do
-            if curl -fsS --max-time 6 "$base/dashboard.html" -o dashboard.html && grep -q 'id="production-preview"' dashboard.html; then
+            if curl -fsS --max-time 6 "$base/dashboard.html" -o dashboard.html && grep -q 'id="production-preview"' dashboard.html && grep -q 'id="scheduled-test-panel"' dashboard.html; then
               ready=true
               break
             fi
@@ -39,4 +41,9 @@ jobs:
             status=$(curl -sS --max-time 10 -o owner.json -w '%{http_code}' -H 'Content-Type: application/json' --data "{\"businessId\":\"11111111-1111-4111-8111-111111111111\",\"action\":\"$action\",\"enabled\":true}" "$base/api/production-booking")
             test "$status" = 401
           done
-          echo 'Live dashboard marker, disabled public writes and all four owner authorization gates passed.'
+          grep -q 'id="scheduled-test-panel"' dashboard.html
+          for action in status catalogue prepare create_job observe cleanup; do
+            status=$(curl -sS --max-time 10 -o scheduled.json -w '%{http_code}' -H 'Content-Type: application/json' --data "{\"businessId\":\"11111111-1111-4111-8111-111111111111\",\"action\":\"$action\"}" "$base/api/scheduled-booking-test")
+            test "$status" = 401
+          done
+          echo 'Live dashboard, disabled public writes, production and scheduled test owner authorization gates passed.'
