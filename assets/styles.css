@@ -35,3 +35,13 @@
 .customer-picker-block select,.supervised-test-block select{min-height:46px;width:100%;max-width:100%;font-size:13px}
 .customer-picker-block label,.supervised-test-block label{min-width:0;overflow-wrap:anywhere}
 #customer-search-info,#test-job-service-hint{line-height:1.6}
+
+/* Import-first service designer: compact editable cards, usable on mobile. */
+.service-editor-card{border:1px solid #d6e5e4;background:#fff;border-radius:10px;padding:14px;display:flex;flex-direction:column;gap:12px;min-width:0}
+.service-editor-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.service-editor-top strong{font-size:13px;color:#22535a}
+.service-editor-top .link-button{margin:0;align-self:center;flex-shrink:0}
+.service-editor-fields{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.service-editor-card input,.service-editor-card select,#import-squeegee-service{min-width:0;font-size:14px}
+.service-designer-count{font-size:13px;font-weight:750;margin:0!important}
+@media(max-width:480px){.service-editor-fields{grid-template-columns:1fr}.service-editor-card{padding:12px}.mapping-block{padding:13px}}

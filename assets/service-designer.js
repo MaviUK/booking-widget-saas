@@ -1,0 +1,62 @@
+// Pure service-designer model. Squeegee identifiers remain private mappings;
+// generated website option identifiers are independent from the external IDs.
+export const MAX_SERVICES = 100;
+const WEBSITE_ID = /^[a-z0-9-]{1,40}$/;
+const SQUEEGEE_ID = /^[a-zA-Z0-9_-]{6,100}$/;
+export const CADENCES = [
+  { value: 'one_off', label: 'One-off' },
+  { value: 'weekly', label: 'Weekly' },
+  { value: 'four_weekly', label: 'Every four weeks' }
+];
+
+export function makeServiceDrafts(services) {
+  return (Array.isArray(services) ? services : []).map(service => ({
+    id: service.id,
+    name: service.name,
+    price: (service.pricePence / 100).toFixed(2),
+    cadence: service.cadence,
+    squeegeeServiceId: service.squeegeeServiceId || null
+  }));
+}
+
+export function newServiceDraft(id, catalogEntry = null) {
+  if (typeof id !== 'string' || !WEBSITE_ID.test(id)) throw new Error('Invalid website service ID');
+  if (catalogEntry && (typeof catalogEntry.id !== 'string' ||
+      !SQUEEGEE_ID.test(catalogEntry.id) || catalogEntry.id === id ||
+      typeof catalogEntry.description !== 'string' || !catalogEntry.description.trim())) {
+    throw new Error('Choose a valid service from Squeegee');
+  }
+  return {
+    id, name: catalogEntry ? catalogEntry.description.trim().slice(0, 70) : '',
+    price: '', cadence: '', squeegeeServiceId: catalogEntry?.id || null
+  };
+}
+
+export function serviceSettingsFromDrafts(drafts) {
+  if (!Array.isArray(drafts) || drafts.length < 1 || drafts.length > MAX_SERVICES) {
+    throw new Error('Choose between 1 and ' + MAX_SERVICES + ' booking services');
+  }
+  const used = new Set();
+  return drafts.map(draft => {
+    const id = typeof draft?.id === 'string' ? draft.id : '';
+    const name = typeof draft?.name === 'string' ? draft.name.trim() : '';
+    if (!WEBSITE_ID.test(id) || used.has(id) || !name || name.length > 70) {
+      throw new Error('Enter a valid service name for every booking option');
+    }
+    used.add(id);
+    const price = typeof draft.price === 'string' ? draft.price.trim() : '';
+    const pricePence = Math.round(Number(price) * 100);
+    if (!/^\d+(?:\.\d{1,2})?$/.test(price) || !Number.isSafeInteger(pricePence) ||
+        pricePence < 0 || pricePence > 10000000) {
+      throw new Error('Enter a valid price in pounds for ' + name);
+    }
+    if (!CADENCES.some(c => c.value === draft.cadence)) {
+      throw new Error('Choose a cleaning frequency for ' + name);
+    }
+    const squeegeeServiceId = draft.squeegeeServiceId || null;
+    if (squeegeeServiceId && (typeof squeegeeServiceId !== 'string' || !SQUEEGEE_ID.test(squeegeeServiceId))) {
+      throw new Error('Choose a valid Squeegee mapping for ' + name);
+    }
+    return { id, name, pricePence, cadence: draft.cadence, squeegeeServiceId };
+  });
+}

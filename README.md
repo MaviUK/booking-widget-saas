@@ -31,6 +31,10 @@ The connected Squeegee API has limited public technical documentation. The produ
 
 The repository is currently public: do not commit passwords, API keys, customer data, or Stripe secrets.
 
+## Form designer
+
+After verifying the Squeegee key, load the business's service catalogue and add the services you want on the website. Existing options retain their independent website IDs and saved mappings. Each imported option requires an explicit price and frequency; the API's service names are not used to guess pricing or cadence. Save to update the embedded form preview. Public booking submission stays disabled until the production connector and subscription are ready.
+
 ## Supervised job test (beta)
 
 The owner-only dashboard offers **one** explicit Squeegee test per business, and only for a matched existing customer with zero existing jobs. It requires verified API access, a service selected directly from the current Squeegee catalogue (no website mapping required), a fresh complete customer scan, a read-only job inspection, and a permanent unique reservation in `public.supervised_test_jobs`.

@@ -49,7 +49,7 @@ export default async (req) => {
     if (!user) return response({ error: 'Please log in' }, 401);
     if (req.method === 'GET') return response({ businesses: await list(user) });
     if (req.method !== 'POST') return response({ error: 'Method not allowed' }, 405);
-    const body = await readJSON(req);
+    const body = await readJSON(req, 64000); // Supports up to 100 bounded service settings.
     if (body.action === 'create_business') {
       const name = String(body.name || '').trim();
       if (name.length < 2 || name.length > 100) return response({ error: 'Enter a business name' }, 400);
