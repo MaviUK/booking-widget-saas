@@ -11,6 +11,8 @@ let serviceCatalog = [];
 let testJobCatalog = [];
 let testJobCatalogBusinessId = null;
 let testJobAlreadyReserved = false;
+let customerSearchResults = [];
+let customerSearchBusinessId = null;
 
 let catalogBusinessId = null;
 let mappingSelections = new Map();
@@ -290,8 +292,9 @@ function render() {
   if (matchReady) void loadSupervisedTestStatus().catch(() => {});
 
   el('match-availability').textContent = matchReady
-    ? 'Read-only checks are available. No customer information will be stored.'
+    ? 'Read-only checks are available. Customer search is private to this business.'
     : 'Verify your Squeegee API key before checking customers.';
+  el('search-squeegee-customers').disabled = !matchReady;
   const servicePicker = el('match-service');
   const priorService = servicePicker.value;
   servicePicker.replaceChildren();
@@ -338,6 +341,8 @@ async function execute(payload, successText) {
     testJobCatalog = [];
     testJobCatalogBusinessId = null;
     testJobAlreadyReserved = false;
+    customerSearchResults = [];
+    customerSearchBusinessId = null;
   }
   render();
   notice(successText);
@@ -465,6 +470,11 @@ el('business-picker').addEventListener('change', () => {
   testJobCatalog = [];
   testJobCatalogBusinessId = null;
   testJobAlreadyReserved = false;
+  customerSearchResults = [];
+  customerSearchBusinessId = null;
+  el('customer-picker').replaceChildren();
+  el('customer-picker').disabled = true;
+  el('customer-search-info').textContent = 'Search Squeegee and select a customer to fill the details automatically.';
   el('customer-match-form').reset();
   el('customer-match-result').hidden = true;
   el('booking-dry-run-result').hidden = true;
@@ -846,6 +856,77 @@ el('booking-dry-run-button').addEventListener('click', async () => {
     const b = selected();
     button.disabled = !(b?.connected && b?.verificationStatus === 'verified' && el('match-service').value);
   }
+});
+
+el('search-squeegee-customers').addEventListener('click', async () => {
+  const button = el('search-squeegee-customers');
+  const businessId = selectedId;
+  const query = el('customer-search').value.trim();
+  const picker = el('customer-picker');
+  if (!businessId || query.length < 3) {
+    notice('Enter at least three characters of a customer name, postcode or address.', true);
+    return;
+  }
+  button.disabled = true;
+  button.textContent = 'Searching Squeegee…';
+  picker.disabled = true;
+  customerSearchResults = [];
+  customerSearchBusinessId = null;
+  el('customer-search-info').textContent = 'Reading the connected Squeegee customer list…';
+  try {
+    const token = await accessToken();
+    const r = await fetch('/api/squeegee-customer-search', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+      body: JSON.stringify({ businessId, query }), cache: 'no-store'
+    });
+    const result = await r.json().catch(() => ({}));
+    if (r.status === 401) {
+      logOut();
+      throw new Error('Your session expired. Please sign in again.');
+    }
+    if (!r.ok) throw new Error(result.error || 'The customer search is unavailable.');
+    if (selectedId !== businessId) return;
+    customerSearchResults = Array.isArray(result.results) ? result.results : [];
+    customerSearchBusinessId = businessId;
+    picker.replaceChildren();
+    const blank = document.createElement('option');
+    blank.value = '';
+    blank.textContent = customerSearchResults.length ? 'Choose a Squeegee customer…' : 'No matching active customers';
+    picker.append(blank);
+    for (const customer of customerSearchResults) {
+      const option = document.createElement('option');
+      option.value = customer.id;
+      option.textContent = customer.name + ' — ' + customer.address;
+      picker.append(option);
+    }
+    picker.disabled = customerSearchResults.length === 0;
+    el('customer-search-info').textContent = customerSearchResults.length
+      ? customerSearchResults.length + ' matching active customers. Select the correct one from the list.' +
+        (result.moreMatches ? ' More matches exist; narrow your search.' : '')
+      : 'No matching active customers with complete contact and address details. Try a different search.';
+  } catch (error) {
+    el('customer-search-info').textContent = 'Customer search unavailable. Existing details have not been changed.';
+    notice(error.message, true);
+  } finally {
+    button.textContent = 'Find customers in Squeegee';
+    button.disabled = !(selected()?.connected && selected()?.verificationStatus === 'verified');
+  }
+});
+el('customer-picker').addEventListener('change', () => {
+  if (customerSearchBusinessId !== selectedId) return;
+  const customer = customerSearchResults.find(x => x.id === el('customer-picker').value);
+  if (!customer) return;
+  el('match-name').value = customer.name || '';
+  el('match-address').value = customer.address || '';
+  const p = customer.postcode || '';
+  el('match-postcode').value = p.length > 3 ? p.slice(0,-3) + ' ' + p.slice(-3) : p;
+  el('match-email').value = customer.email || '';
+  el('match-phone').value = customer.phone || '';
+  el('customer-match-result').hidden = true;
+  el('booking-dry-run-result').hidden = true;
+  el('customer-search-info').textContent = 'Selected from Squeegee. Customer details filled automatically. No records changed.';
+  notice('Selected an existing Squeegee customer. Now choose the service or job type from the dropdown.');
 });
 
 el('customer-match-form').addEventListener('submit', async (event) => {
