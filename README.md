@@ -50,3 +50,7 @@ Each business can keep the existing service cards, show one compact service drop
 ### Flexible presentation settings
 
 Existing businesses retain their current layout and defaults. Grouped forms can choose any order of colour/group, optional type/size and frequency. Each level can be a dropdown or labelled selection buttons, with a visual bin-button option for the colour/group. Every downstream option is filtered from actual configured services; the final selection is an exact website service ID. Owners can select automatic/hidden single choices, put contact details before or after the bins, use a single page or a step-by-step form with review, and choose font, light background, corner and primary-button presets. Accent colour is still configurable. These settings only change presentation: server pricing, required emptying dates, mappings and production write gates are unchanged.
+
+### Dashboard navigation
+
+The business workspace is organised into Overview, Services, Layout, Appearance, Squeegee, Testing, Website and Preview tabs. The four configuration tabs share one settings form and save action. Switching tabs does not reset unsaved service drafts. Connection refreshes preserve the current business's draft, and switching business or signing out prompts before discarding it. Preview shows the last saved configuration; save changes first. Validation reveals the tab containing the invalid field. This changes dashboard navigation only, not booking submissions or Squeegee write permissions.

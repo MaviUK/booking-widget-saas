@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>Business dashboard · BookingKit</title><link rel="stylesheet" href="/assets/styles.css?v=service-designer-20261129">
+  <title>Business dashboard · BookingKit</title><link rel="stylesheet" href="/assets/styles.css?v=dashboard-tabs-20261129">
 </head>
 <body class="dash-body">
   <header class="nav wrap"><a class="brand" href="/"><span class="brand-mark">B</span> BookingKit <span class="brand-suffix">BETA</span></a><nav><a href="/">← Back to website</a><button class="button button-small button-outline" id="signout" hidden>Sign out</button></nav></header>
@@ -45,20 +45,50 @@
       </div>
       <section id="empty-business" class="panel" hidden><div class="empty-graphic">✦</div><h2>Let's create your first form.</h2><p>Start with your business name. You can change everything else afterwards.</p><form id="create-business-form" class="inline-form"><input id="new-business-name" placeholder="Your business name" maxlength="100" minlength="2" required><button type="submit" class="button button-primary">Create business</button></form></section>
       <div id="business-editor" hidden>
-        <div class="stats-grid">
+        <div id="dashboard-tab-anchor"></div>
+        <div class="dashboard-tab-header">
+          <nav class="dashboard-tabs" role="tablist" aria-label="Business dashboard sections">
+            <button id="tab-overview" type="button" role="tab" aria-controls="pane-overview" aria-selected="true" tabindex="0" data-dashboard-tab="overview">Overview</button>
+            <button id="tab-services" type="button" role="tab" aria-controls="pane-services" aria-selected="false" tabindex="-1" data-dashboard-tab="services">Services</button>
+            <button id="tab-layout" type="button" role="tab" aria-controls="pane-layout" aria-selected="false" tabindex="-1" data-dashboard-tab="layout">Layout</button>
+            <button id="tab-appearance" type="button" role="tab" aria-controls="pane-appearance" aria-selected="false" tabindex="-1" data-dashboard-tab="appearance">Appearance</button>
+            <button id="tab-connection" type="button" role="tab" aria-controls="pane-connection" aria-selected="false" tabindex="-1" data-dashboard-tab="connection">Squeegee</button>
+            <button id="tab-testing" type="button" role="tab" aria-controls="pane-testing" aria-selected="false" tabindex="-1" data-dashboard-tab="testing">Testing</button>
+            <button id="tab-website" type="button" role="tab" aria-controls="pane-website" aria-selected="false" tabindex="-1" data-dashboard-tab="website">Website</button>
+            <button id="tab-preview" type="button" role="tab" aria-controls="pane-preview" aria-selected="false" tabindex="-1" data-dashboard-tab="preview">Preview</button>
+          </nav>
+          <div id="workspace-notice" class="notice dashboard-notice" role="status" hidden></div>
+        </div>
+        <section id="pane-overview" class="dashboard-pane" role="tabpanel" aria-labelledby="tab-overview">
+<div class="stats-grid">
           <div class="stat-card"><small>Subscription</small><strong id="subscription-status">Not activated</strong><span id="subscription-detail">Stripe connection to follow</span></div>
           <div class="stat-card"><small>Squeegee</small><strong id="connection-status">Not connected</strong><span>Credentials stored privately</span></div>
-          <div class="stat-card"><small>Booking form</small><strong>Embed ready</strong><span>Save your design below</span></div>
+          <div class="stat-card"><small>Booking form</small><strong>Embed ready</strong><span>Configure your form in the tabs</span></div>
         </div>
-        <div class="edit-grid">
-          <section class="panel"><div class="panel-heading"><span class="panel-icon">✎</span><div><h2>Form designer</h2><p>Choose what customers see.</p></div></div>
-            <form id="settings-form" class="field-stack">
-              <label>Form headline<input id="form-heading" maxlength="90" required></label>
-              <label>Introduction<textarea id="form-description" rows="2" maxlength="200"></textarea></label>
-              <div class="field-row"><label>Accent colour<input id="form-accent" type="color"></label><label>Contact details<select id="form-email-required"><option value="true">Email required</option><option value="false">Email optional</option></select></label></div>
-              <label class="check"><input id="form-phone-required" type="checkbox"> Phone number required</label>
-              <label class="check"><input id="form-notes-enabled" type="checkbox"> Allow customers to add notes</label>
+<div class="panel"><div class="panel-heading"><span class="panel-icon" aria-hidden="true">↗</span><div><h2>Manage your booking form</h2><p>Choose a section to get started.</p></div></div><div class="dashboard-shortcuts"><button type="button" data-open-tab="services" class="dashboard-shortcut"><strong>Services & pricing</strong><span>Choose Squeegee services, prices and frequencies.</span></button><button type="button" data-open-tab="layout" class="dashboard-shortcut"><strong>Booking layout</strong><span>Choose selection order, contact fields and booking flow.</span></button><button type="button" data-open-tab="appearance" class="dashboard-shortcut"><strong>Appearance</strong><span>Match the form to your website.</span></button><button type="button" data-open-tab="connection" class="dashboard-shortcut"><strong>Squeegee connection</strong><span>Manage and verify your private API key.</span></button><button type="button" data-open-tab="testing" class="dashboard-shortcut"><strong>Test integration</strong><span>Check customers and preview booking jobs.</span></button><button type="button" data-open-tab="website" class="dashboard-shortcut"><strong>Website setup</strong><span>Approve domains and copy the embed code.</span></button><button type="button" data-open-tab="preview" class="dashboard-shortcut"><strong>Form preview</strong><span>See your saved customer-facing form.</span></button></div></div>
+<section class="panel"><div class="panel-heading"><span class="panel-icon">◎</span><div><h2>Subscription</h2><p>Billing connection coming next.</p></div></div><p class="hint">Stripe will be connected through an entirely separate account. Forms remain in preview-only mode until billing and the Squeegee adapter are activated.</p></section>
+</section>
+        <form id="settings-form" class="dashboard-settings-form" novalidate hidden>
+          <section id="pane-services" class="dashboard-pane" role="tabpanel" aria-labelledby="tab-services" hidden>
+<div class="panel"><div class="panel-heading"><span class="panel-icon" aria-hidden="true">▤</span><div><h2>Services & pricing</h2><p>Choose what customers can book and how much it costs.</p></div></div><div class="field-stack"><datalist id="booking-group-suggestions"></datalist>
+              <datalist id="booking-subgroup-suggestions"></datalist>
               <div class="mapping-block">
+                <h3>Choose booking services</h3>
+                <p class="hint">Import services from your Squeegee account. Only the booking options you add and save will appear on your website.</p>
+                <button id="load-squeegee-services" type="button" class="button button-outline">Load Squeegee services (read only)</button>
+                <p class="hint" id="service-mapping-state" role="status" aria-live="polite">Verify your API connection first.</p>
+                <label>Choose a Squeegee service
+                  <select id="import-squeegee-service" disabled><option value="">Load Squeegee services first</option></select>
+                </label>
+                <button id="add-squeegee-service" type="button" class="button button-primary" disabled>Add selected service</button>
+                <p class="hint">Choose a Squeegee service first. Its name is filled automatically and can be edited. Set the price and frequency for each booking option. Frequencies supplied by Squeegee are prefilled; otherwise choose one-off or repeat every number of days, weeks or months. Nothing is saved until you press Save form settings.</p>
+                <p class="service-designer-count" id="service-designer-count" aria-live="polite"></p>
+                <div id="squeegee-mapping-list" class="field-stack"></div>
+                <button id="add-manual-service" type="button" class="button button-outline">+ Add a custom booking option</button>
+              </div></div></div>
+</section>
+          <section id="pane-layout" class="dashboard-pane" role="tabpanel" aria-labelledby="tab-layout" hidden>
+<div class="panel"><div class="panel-heading"><span class="panel-icon" aria-hidden="true">▦</span><div><h2>Booking layout</h2><p>Choose the selection controls and customer booking experience.</p></div></div><div class="field-stack"><div class="mapping-block">
                 <h3>Booking form layout</h3>
                 <label>How customers choose a service
                   <select id="form-booking-layout">
@@ -90,43 +120,46 @@
                 <label>When only one choice is available<select id="form-single-choice"><option value="type_only">Auto-select bin type / size only</option><option value="auto_all">Auto-select all single choices</option><option value="hide_all">Auto-select and hide single choices</option></select></label>
                 <p class="hint">The wizard keeps all selected bins and collection dates when customers move between steps.</p>
               </div>
-              <div class="mapping-block">
+<div class="mapping-block"><h3>Customer details</h3><label>Email address<select id="form-email-required"><option value="true">Email required</option><option value="false">Email optional</option></select></label>
+<label class="check"><input id="form-phone-required" type="checkbox"> Phone number required</label>
+              <label class="check"><input id="form-notes-enabled" type="checkbox"> Allow customers to add notes</label></div></div></div>
+</section>
+          <section id="pane-appearance" class="dashboard-pane" role="tabpanel" aria-labelledby="tab-appearance" hidden>
+<div class="panel"><div class="panel-heading"><span class="panel-icon" aria-hidden="true">✎</span><div><h2>Form appearance</h2><p>Customise the customer-facing wording and styling.</p></div></div><div class="field-stack"><label>Form headline<input id="form-heading" maxlength="90" required></label>
+              <label>Introduction<textarea id="form-description" rows="2" maxlength="200"></textarea></label>
+<label>Accent colour<input id="form-accent" type="color"></label>
+<div class="mapping-block">
                 <h3>Form appearance</h3>
                 <label>Font<select id="form-font-style"><option value="system">Modern (system font)</option><option value="arial">Arial</option><option value="serif">Classic serif</option></select></label>
                 <label>Background<select id="form-surface-style"><option value="white">White</option><option value="soft">Soft grey</option><option value="cream">Warm cream</option></select></label>
                 <label>Corners<select id="form-corner-style"><option value="soft">Soft rounded</option><option value="square">Square</option><option value="round">Extra rounded</option></select></label>
                 <label>Primary buttons<select id="form-button-style"><option value="filled">Filled</option><option value="outline">Outline</option></select></label>
                 <p class="hint">Use the accent colour above to match your website. Save form settings to update the booking preview.</p>
-              </div>
-              <datalist id="booking-group-suggestions"></datalist>
-              <datalist id="booking-subgroup-suggestions"></datalist>
-              <div class="mapping-block">
-                <h3>Choose booking services</h3>
-                <p class="hint">Import services from your Squeegee account. Only the booking options you add and save will appear on your website.</p>
-                <button id="load-squeegee-services" type="button" class="button button-outline">Load Squeegee services (read only)</button>
-                <p class="hint" id="service-mapping-state" role="status" aria-live="polite">Verify your API connection first.</p>
-                <label>Choose a Squeegee service
-                  <select id="import-squeegee-service" disabled><option value="">Load Squeegee services first</option></select>
-                </label>
-                <button id="add-squeegee-service" type="button" class="button button-primary" disabled>Add selected service</button>
-                <p class="hint">Choose a Squeegee service first. Its name is filled automatically and can be edited. Set the price and frequency for each booking option. Frequencies supplied by Squeegee are prefilled; otherwise choose one-off or repeat every number of days, weeks or months. Nothing is saved until you press Save form settings.</p>
-                <p class="service-designer-count" id="service-designer-count" aria-live="polite"></p>
-                <div id="squeegee-mapping-list" class="field-stack"></div>
-                <button id="add-manual-service" type="button" class="button button-outline">+ Add a custom booking option</button>
-              </div>
-              <label>Approved website addresses <small>One HTTPS website origin per line</small><textarea id="form-domains" rows="3" placeholder="https://yourbusiness.co.uk"></textarea></label>
-              <button type="submit" class="button button-primary">Save form settings</button>
-            </form>
-          </section>
-          <div class="side-panels">
-            <section class="panel"><div class="panel-heading"><span class="panel-icon">⇄</span><div><h2>Connect Squeegee</h2><p>Use your own Squeegee API key.</p></div></div>
+              </div></div></div>
+</section>
+          <section id="pane-website" class="dashboard-pane" role="tabpanel" aria-labelledby="tab-website" hidden>
+<div class="panel"><div class="panel-heading"><span class="panel-icon" aria-hidden="true">〈/〉</span><div><h2>Approved websites</h2><p>Control which websites can embed this booking form.</p></div></div><div class="field-stack"><label>Approved website addresses <small>One HTTPS website origin per line</small><textarea id="form-domains" rows="3" placeholder="https://yourbusiness.co.uk"></textarea></label></div></div>
+<section class="panel"><div class="panel-heading"><span class="panel-icon">〈/〉</span><div><h2>Embed code</h2><p>Paste into your existing website.</p></div></div>
+              <pre class="embed-code"><code id="embed-code"></code></pre><button id="copy-embed" type="button" class="button button-outline">Copy embed code</button>
+              <p class="hint">Save your approved website addresses before embedding. Subscription checks occur on every booking, not just when this code loads.</p>
+            </section>
+</section>
+          <div class="dashboard-save-bar">
+            <span id="draft-status" role="status">All changes saved</span>
+            <button type="submit" id="save-form-settings" class="button button-primary">Save form settings</button>
+          </div>
+        </form>
+        <section id="pane-connection" class="dashboard-pane" role="tabpanel" aria-labelledby="tab-connection" hidden>
+<section class="panel"><div class="panel-heading"><span class="panel-icon">⇄</span><div><h2>Connect Squeegee</h2><p>Use your own Squeegee API key.</p></div></div>
               <form id="key-form" class="field-stack"><label>API key<input id="squeegee-key" type="password" autocomplete="off" placeholder="Enter your Squeegee API key" required></label><button class="button button-outline" type="submit">Save encrypted key</button></form>
               <button id="test-squeegee" type="button" class="button button-outline" hidden>Test Squeegee connection (read only)</button>
               <p id="squeegee-test-status" class="hint">API connection not tested yet.</p>
               <button id="disconnect-key" class="link-button danger" hidden>Disconnect current key</button>
               <p class="hint">The connection test only reads the Squeegee services list. It does not access customers, create jobs or enable bookings. Your key is never shared with the browser.</p>
             </section>
-            <section class="panel">
+</section>
+        <section id="pane-testing" class="dashboard-pane" role="tabpanel" aria-labelledby="tab-testing" hidden>
+<section class="panel">
               <div class="panel-heading"><span class="panel-icon">⌕</span><div><h2>Test customer matching</h2><p>Read-only check for an existing Squeegee customer.</p></div></div>
               <p class="hint">Use a customer record you are authorised to access. This checks an address and contact details without creating or changing anything. No customer details are saved or shown in the result.</p>
               <form id="customer-match-form" class="field-stack match-preview-form">
@@ -176,17 +209,14 @@
                 <div class="match-result" id="test-job-result" role="status" aria-live="polite" hidden></div>
               </div>
             </section>
-            <section class="panel"><div class="panel-heading"><span class="panel-icon">〈/〉</span><div><h2>Embed code</h2><p>Paste into your existing website.</p></div></div>
-              <pre class="embed-code"><code id="embed-code"></code></pre><button id="copy-embed" class="button button-outline">Copy embed code</button>
-              <p class="hint">Add your domain to the approved websites list first. Subscription checks occur on every booking, not just when this code loads.</p>
-            </section>
-            <section class="panel"><div class="panel-heading"><span class="panel-icon">◎</span><div><h2>Subscription</h2><p>Billing connection coming next.</p></div></div><p class="hint">Stripe will be connected through an entirely separate account. Forms remain in preview-only mode until billing and the Squeegee adapter are activated.</p></section>
-          </div>
-        </div>
-        <section class="panel preview-panel"><div class="panel-heading"><span class="panel-icon">▣</span><div><h2>Live form preview</h2><p>This is how the form will look when embedded.</p></div></div><iframe id="preview-frame" title="Booking form preview" class="preview-frame"></iframe></section>
+</section>
+        <section id="pane-preview" class="dashboard-pane" role="tabpanel" aria-labelledby="tab-preview" hidden>
+<section class="panel preview-panel"><div class="panel-heading"><span class="panel-icon">▣</span><div><h2>Live form preview</h2><p>This shows your last saved form settings.</p></div></div><p id="preview-draft-notice" class="hint" hidden>There are unsaved changes. Save form settings to update this preview.</p><iframe loading="lazy" id="preview-frame" title="Booking form preview" class="preview-frame"></iframe></section>
+</section>
+
       </div>
     </section>
   </main>
-  <script type="module" src="/assets/dashboard.js?v=flex-designer-20261129"></script>
+  <script type="module" src="/assets/dashboard.js?v=dashboard-tabs-20261129"></script>
 </body>
 </html>

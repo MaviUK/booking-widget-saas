@@ -3,6 +3,7 @@ import { eligibleSqueegeeJobChoices } from './test-job-choices.js?v=full-catalog
 import { MAX_SERVICES, makeServiceDrafts, newServiceDraft, changeServiceMapping, serviceSettingsFromDrafts } from './service-designer.js?v=subcategory-20261129';
 import { bookingLayoutSettings, designerLayoutValue, layoutFromDesignerChoice, cleanGroup, DEFAULT_GROUP_LABEL, DEFAULT_SUBGROUP_LABEL, DEFAULT_FREQUENCY_LABEL, MAX_GROUP_LENGTH, presentationSettings, availableSelectionOrders } from './booking-layout.js?v=flex-designer-20261129';
 import { FREQUENCY_TYPES, MAX_INTERVAL, readFrequency, frequencyLabel } from './frequency.js?v=flex-frequency-20261129';
+import { DASHBOARD_TABS, applyDashboardTab, keyboardTab } from './dashboard-tabs.js?v=dashboard-tabs-20261129';
 const el = (id) => document.getElementById(id);
 let client = null;
 let account = null;
@@ -20,14 +21,59 @@ let customerSearchBusinessId = null;
 let catalogBusinessId = null;
 let serviceDrafts = [];
 let catalogueLoading = false;
+let activeTab = 'overview';
+let draftBusinessId = null;
+let savedDraftFingerprint = null;
+let savingSettings = false;
 
+function draftFingerprint() {
+  const fields = Array.from(el('settings-form').querySelectorAll('input[id^="form-"],select[id^="form-"],textarea[id^="form-"]'))
+    .map(field => [field.id, field.type === 'checkbox' ? field.checked : field.value]);
+  return JSON.stringify([fields,serviceDrafts]);
+}
+function hasUnsavedSettings() {
+  return draftBusinessId === selectedId && savedDraftFingerprint !== null &&
+    draftFingerprint() !== savedDraftFingerprint;
+}
+function updateDraftStatus() {
+  const dirty = hasUnsavedSettings();
+  const status = el('draft-status');
+  status.textContent = savingSettings ? 'Saving settings…' : dirty ? 'Unsaved changes' : 'All changes saved';
+  status.classList.toggle('unsaved',dirty);
+  el('preview-draft-notice').hidden = !dirty;
+}
+function selectDashboardTab(value, scroll = false, focus = false) {
+  activeTab = applyDashboardTab(el,value);
+  updateDraftStatus();
+  if (scroll && !el('business-editor').hidden) {
+    const anchor = el('dashboard-tab-anchor');
+    // Reset a long services-page scroll when switching to another section.
+    anchor.scrollIntoView({block:'start',behavior:'instant'});
+  }
+  if (focus) el('tab-' + activeTab).focus({preventScroll:true});
+}
+function mayDiscardSettings() {
+  return !hasUnsavedSettings() || confirm('You have unsaved form settings. Leave this business without saving?');
+}
+function revealInvalidSettings() {
+  const invalid = Array.from(el('settings-form').elements)
+    .find(field => field.willValidate && !field.checkValidity());
+  if (!invalid) return false;
+  const panel = invalid.closest('[role="tabpanel"]');
+  if (panel) selectDashboardTab(panel.id.replace('pane-',''),true);
+  invalid.reportValidity();
+  notice('Check the highlighted field before saving your form settings.',true);
+  return true;
+}
 function notice(message, bad = false) {
-  const node = el('notice');
+  const inWorkspace = !el('workspace').hidden && !el('business-editor').hidden;
+  const node = el(inWorkspace ? 'workspace-notice' : 'notice');
+  el(inWorkspace ? 'notice' : 'workspace-notice').hidden = true;
   node.textContent = message;
   node.hidden = false;
   node.classList.toggle('error', bad);
 }
-function clearNotice() { el('notice').hidden = true; }
+function clearNotice() { el('notice').hidden = true; el('workspace-notice').hidden = true; }
 function show(panel) {
   for (const id of ['setup-panel', 'auth-panel', 'workspace']) el(id).hidden = id !== panel;
 }
@@ -98,6 +144,12 @@ function logOut() {
   serviceCatalog = [];
   catalogBusinessId = null;
   serviceDrafts = [];
+  draftBusinessId = null;
+  savedDraftFingerprint = null;
+  activeTab = 'overview';
+  savingSettings = false;
+  el('settings-form').inert = false;
+  clearNotice();
   el('customer-match-form').reset();
   el('customer-picker').replaceChildren();
   el('customer-picker').disabled = true;
@@ -430,6 +482,7 @@ function renderServiceMappings() {
     card.append(fields, frequencyHint);
     container.append(card);
   });
+  updateDraftStatus();
 }
 function addServiceDraft(entry = null) {
   if (serviceDrafts.length >= MAX_SERVICES) throw new Error('Booking service limit reached');
@@ -443,7 +496,7 @@ function containerFocusNewService() {
   cards[cards.length - 1]?.querySelector('input')?.focus();
 }
 function selected() { return businesses.find(b => b.id === selectedId); }
-function render() {
+function render(resetSettings = false) {
   const picker = el('business-picker');
   picker.replaceChildren();
   businesses.forEach(b => {
@@ -454,7 +507,7 @@ function render() {
   picker.value = selectedId || '';
   el('business-editor').hidden = !selectedId;
   el('empty-business').hidden = !!selectedId;
-  el('business-picker').disabled = !selectedId;
+  el('business-picker').disabled = !selectedId || savingSettings;
   const b = selected();
   if (!b) return;
   const s = b.settings;
@@ -506,6 +559,8 @@ function render() {
     servicePicker.value = priorService;
   }
   el('booking-dry-run-button').disabled = !matchReady || !servicePicker.value;
+  const initialiseDraft = resetSettings || draftBusinessId !== selectedId || savedDraftFingerprint === null;
+  if (initialiseDraft) {
   el('form-heading').value = s.heading || '';
   el('form-description').value = s.description || '';
   el('form-accent').value = s.accent || '#16b8a6';
@@ -521,11 +576,18 @@ function render() {
   refreshSelectionOrder(presentation.selectionOrder);
   serviceDrafts = makeServiceDrafts(s.services);
   el('form-domains').value = (s.allowedOrigins || []).join('\n');
+  }
   if (catalogBusinessId !== selectedId) serviceCatalog = [];
   refreshLayoutControls();
+  if (initialiseDraft) {
+    draftBusinessId = selectedId;
+    savedDraftFingerprint = draftFingerprint();
+  }
+  selectDashboardTab(activeTab);
   const snippet = '<script async src="' + window.location.origin + '/embed.js" data-widget-id="' + b.public_id + '"></script>';
   el('embed-code').textContent = snippet;
-  el('preview-frame').src = '/api/widget-frame?id=' + encodeURIComponent(b.public_id);
+  const previewUrl = '/api/widget-frame?id=' + encodeURIComponent(b.public_id);
+  if (resetSettings || el('preview-frame').getAttribute('src') !== previewUrl) el('preview-frame').src = previewUrl;
 }
 async function execute(payload, successText) {
   clearNotice();
@@ -541,7 +603,7 @@ async function execute(payload, successText) {
     customerSearchResults = [];
     customerSearchBusinessId = null;
   }
-  render();
+  render(payload.action === 'save_settings');
   notice(successText);
 }
 el('auth-toggle').addEventListener('click', () => {
@@ -659,9 +721,12 @@ el('auth-form').addEventListener('submit', async (event) => {
   } catch (error) { notice(error.message, true); }
   finally { button.disabled = false; }
 });
-el('signout').addEventListener('click', logOut);
+el('signout').addEventListener('click', () => { if (!savingSettings && mayDiscardSettings()) logOut(); });
 el('business-picker').addEventListener('change', () => {
+  if (savingSettings || !mayDiscardSettings()) { el('business-picker').value = selectedId || ''; return; }
   selectedId = el('business-picker').value;
+  activeTab = 'overview';
+  clearNotice();
   serviceCatalog = [];
   catalogBusinessId = null;
   testJobCatalog = [];
@@ -680,6 +745,11 @@ el('business-picker').addEventListener('change', () => {
   render();
 });
 el('add-business').addEventListener('click', () => {
+  if (savingSettings || !mayDiscardSettings()) return;
+  draftBusinessId = null;
+  savedDraftFingerprint = null;
+  activeTab = 'overview';
+  clearNotice();
   el('business-editor').hidden = true; el('empty-business').hidden = false;
   el('new-business-name').focus();
 });
@@ -692,10 +762,40 @@ el('create-business-form').addEventListener('submit', async (event) => {
   } catch (error) { notice(error.message, true); }
   finally { button.disabled = false; }
 });
+for (const tab of DASHBOARD_TABS) {
+  const button = el('tab-' + tab);
+  button.addEventListener('click', () => selectDashboardTab(tab,true));
+  button.addEventListener('keydown', event => {
+    const next = keyboardTab(tab,event.key);
+    if (next) {
+      event.preventDefault();
+      selectDashboardTab(next,true,true);
+    }
+  });
+}
+for (const button of document.querySelectorAll('[data-open-tab]')) {
+  button.addEventListener('click', () => selectDashboardTab(button.dataset.openTab,true,true));
+}
+el('settings-form').addEventListener('input', updateDraftStatus);
+el('settings-form').addEventListener('change', updateDraftStatus);
+window.addEventListener('beforeunload', event => {
+  if (!hasUnsavedSettings()) return;
+  event.preventDefault();
+  event.returnValue = '';
+});
 el('settings-form').addEventListener('submit', async (event) => {
-  event.preventDefault(); const button = event.submitter; button.disabled = true;
+  event.preventDefault();
+  if (savingSettings || revealInvalidSettings()) return;
+  const button = el('save-form-settings');
+  let validationTab = 'services';
+  savingSettings = true;
+  button.disabled = true;
+  el('business-picker').disabled = true;
+  el('settings-form').inert = true;
+  updateDraftStatus();
   try {
     const services = serviceSettingsFromDrafts(serviceDrafts);
+    // A grouped layout requires each service to have the configured group fields.
     const layoutSettings = bookingLayoutSettings({
       ...layoutFromDesignerChoice(el('form-booking-layout').value),
       groupLabel: el('form-group-label').value,
@@ -714,9 +814,18 @@ el('settings-form').addEventListener('submit', async (event) => {
       services,
       allowedOrigins: el('form-domains').value.split('\n').map(x => x.trim()).filter(Boolean)
     };
+    validationTab = null;
     await execute({ action: 'save_settings', businessId: selectedId, settings }, 'Form settings saved');
-  } catch (error) { notice(error.message, true); }
-  finally { button.disabled = false; }
+  } catch (error) {
+    if (validationTab) selectDashboardTab(validationTab,true);
+    notice(error.message, true);
+  } finally {
+    savingSettings = false;
+    button.disabled = false;
+    el('business-picker').disabled = !selectedId;
+    el('settings-form').inert = false;
+    updateDraftStatus();
+  }
 });
 el('form-booking-layout').addEventListener('change', refreshLayoutControls);
 el('form-group-label').addEventListener('change', refreshLayoutControls);
