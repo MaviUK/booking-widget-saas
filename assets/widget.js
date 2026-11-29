@@ -8,6 +8,7 @@ const root = document.getElementById('booking-root');
 const id = new URL(location.href).searchParams.get('id');
 let config = null;
 let submitting = false;
+let lastSubmission = null;
 
 function node(tag, className, text) {
   const e = document.createElement(tag);
@@ -483,6 +484,8 @@ function render(data) {
     const booking = Object.fromEntries(['customerName','email','phone','postcode','addressLine','notes']
       .filter(key => values.has(key)).map(key => [key, values.get(key)]));
     booking.items = basket.selections();
+    const signature = JSON.stringify(booking);
+    if (lastSubmission?.signature !== signature) lastSubmission = {signature,clientRef:crypto.randomUUID()};
     submitting = true;
     submit.disabled = true;
     submit.textContent = 'Submitting…';
@@ -490,7 +493,7 @@ function render(data) {
     try {
       const r = await fetch('/api/submit-booking', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ widgetId: id, clientRef: crypto.randomUUID(), booking })
+        body: JSON.stringify({ widgetId: id, clientRef: lastSubmission.clientRef, booking })
       });
       const result = await r.json();
       if (!r.ok || !result.ok) throw new Error(result.error || 'Unable to confirm booking');
