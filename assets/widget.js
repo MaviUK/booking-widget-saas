@@ -1,5 +1,5 @@
 import { readFrequency, frequencyLabel } from './frequency.js?v=flex-frequency-20261129';
-import { groupBookingServices, subgroupSelectionForGroup, groupedServiceOptions, DEFAULT_GROUP_LABEL, DEFAULT_SUBGROUP_LABEL, DEFAULT_FREQUENCY_LABEL } from './booking-layout.js?v=layout-choice-20261129';
+import { presentationSettings, selectionLevels, selectionOptions, shouldAutoSelect, shouldHideChoice, bookingSteps, DEFAULT_GROUP_LABEL, DEFAULT_SUBGROUP_LABEL, DEFAULT_FREQUENCY_LABEL } from './booking-layout.js?v=flex-designer-20261129';
 
 import { MAX_BOOKING_LINES, MAX_BOOKING_QUANTITY, bookingQuantity, buildBookingCart, frequencySubtotals } from './booking-cart.js?v=empty-date-20261129';
 import { emptyDateBounds, validateNextEmptyDate, formatEmptyDate } from './booking-date.js?v=empty-date-20261129';
@@ -53,79 +53,128 @@ function selectField(title, select) {
   label.append(node('span', '', title), select);
   return label;
 }
+const BIN_COLOURS = Object.freeze({
+  black:'#343434', brown:'#86552f', blue:'#3478ce', green:'#39834b',
+  grey:'#808080', gray:'#808080', purple:'#7954a6', red:'#ba3434',
+  yellow:'#d7b52b', orange:'#d27728', white:'#e1e6e8'
+});
+function binPicture(colour) {
+  const picture = node('span','bin-picture');
+  picture.setAttribute('aria-hidden','true');
+  picture.style.setProperty('--bin-colour',Object.hasOwn(BIN_COLOURS,colour) ? BIN_COLOURS[colour] : '#82959e');
+  picture.append(node('span','bin-lid'),node('span','bin-body'),node('span','bin-wheels'));
+  return picture;
+}
+
+// Both controls share the same value model. Only the browser's form controls
+// and basket validation are used to determine whether a choice is complete.
+function choiceControl(label, style, onChange) {
+  let current = '';
+  let choices = [];
+  let element;
+  let wrapper;
+  let selectedButtons = [];
+  if (style === 'dropdown') {
+    element = node('select');
+    element.required = true;
+    wrapper = selectField(label,element);
+    element.addEventListener('change',()=>{
+      current = element.value;
+      onChange();
+    });
+  } else {
+    wrapper = node('div','widget-select-field choice-field');
+    wrapper.append(node('span','',label));
+    element = node('div','choice-buttons' + (style === 'bins' ? ' bin-buttons' : ''));
+    element.setAttribute('role','group');
+    element.setAttribute('aria-label',label);
+    wrapper.append(element);
+  }
+  function setOptions(options, automatic, hide) {
+    choices = options;
+    current = automatic && options.length === 1 ? options[0].value : '';
+    wrapper.hidden = hide && options.length === 1;
+    if (style === 'dropdown') {
+      element.replaceChildren();
+      if (!current) element.append(selectOption('', options.length ? 'Select ' + label.toLowerCase() : 'Choose previous option first'));
+      for (const option of options) element.append(selectOption(option.value,option.label));
+      element.value = current;
+      element.disabled = options.length === 0;
+    } else {
+      selectedButtons = [];
+      element.replaceChildren();
+      if (!options.length) element.append(node('p','choice-empty','Choose previous option first'));
+      for (const option of options) {
+        const button = node('button','choice-button');
+        button.type = 'button';
+        if (style === 'bins') {
+          button.append(binPicture(String(option.services[0]?.group || '').trim().toLowerCase()));
+        }
+        button.append(node('span','',option.label));
+        button.setAttribute('aria-pressed',String(option.value === current));
+        button.addEventListener('click',()=>{
+          if (current === option.value) return;
+          current = option.value;
+          for (const entry of selectedButtons) entry.button.setAttribute('aria-pressed',String(entry.value === current));
+          onChange();
+        });
+        selectedButtons.push({button,value:option.value});
+        element.append(button);
+      }
+    }
+  }
+  return {wrapper,setOptions,value:()=>current,selected:()=>choices.find(option=>option.value===current)};
+}
 function serviceSelectors(settings, formatPrice, quantityField, onChange) {
   const box = node('div', 'service-dropdowns');
-  const choice = node('select');
-  choice.required = true;
   if (settings.bookingLayout === 'grouped') {
-    const groups = groupBookingServices(settings.services);
-    const nested = settings.groupedSubcategory === true;
-    const group = node('select');
-    group.required = true;
-    group.append(selectOption('', 'Select ' + (settings.groupLabel || DEFAULT_GROUP_LABEL).toLowerCase()));
-    for (const item of groups) group.append(selectOption(item.key, item.label));
-    const subgroup = nested ? node('select') : null;
-    if (subgroup) subgroup.required = true;
-    let subgroups = [];
-
-    function updateChoices() {
-      const selectedGroup = groups.find(item => item.key === group.value);
-      const selectedSubgroup = nested ? subgroups.find(item => item.key === subgroup.value) : null;
-      const available = nested ? selectedSubgroup?.services : selectedGroup?.services;
-      choice.replaceChildren(selectOption('', available?.length ? 'Select frequency' :
-        nested && selectedGroup ? 'Choose bin type / size first' : 'Choose a group first'));
-      if (available?.length) {
-        for (const item of groupedServiceOptions(available, formatPrice)) {
-          choice.append(selectOption(item.id, item.label));
+    const levels = selectionLevels(settings);
+    const labels = {
+      group:settings.groupLabel || DEFAULT_GROUP_LABEL,
+      subgroup:settings.subgroupLabel || DEFAULT_SUBGROUP_LABEL,
+      frequency:settings.frequencyLabelText || DEFAULT_FREQUENCY_LABEL
+    };
+    const styles = {group:settings.groupControl,subgroup:settings.subgroupControl,frequency:settings.frequencyControl};
+    const controls = levels.map((level,index)=>choiceControl(labels[level],styles[level],()=>updateFrom(index+1)));
+    function updateFrom(start) {
+      let available = settings.services;
+      for (let i=0;i<levels.length;i++) {
+        if (i>=start) {
+          const options=selectionOptions(available,levels[i],i===levels.length-1,formatPrice);
+          controls[i].setOptions(options,shouldAutoSelect(settings,levels[i],options.length),shouldHideChoice(settings,options.length));
         }
+        available = controls[i].selected()?.services || [];
       }
-      choice.disabled = !available?.length;
       onChange();
     }
-    function updateGroup() {
-      if (nested) {
-        const selected = groups.find(item => item.key === group.value);
-        const result = subgroupSelectionForGroup(selected);
-        subgroups = result.subgroups;
-        subgroup.replaceChildren();
-        // A single type needs no placeholder or additional customer action.
-        if (!result.selectedKey) subgroup.append(selectOption('', selected
-          ? 'Select ' + (settings.subgroupLabel || DEFAULT_SUBGROUP_LABEL).toLowerCase()
-          : 'Choose a group first'));
-        for (const item of subgroups) subgroup.append(selectOption(item.key, item.label));
-        subgroup.value = result.selectedKey;
-        subgroup.disabled = !subgroups.length;
-      }
-      // Changing any upstream choice discards the previous service ID.
-      updateChoices();
+    // Keep the compact colour/quantity row for the original dropdown layout.
+    if (styles[levels[0]] === 'dropdown') {
+      const top=node('div','bin-select-top');
+      top.append(controls[0].wrapper,quantityField);
+      box.append(top,...controls.slice(1).map(control=>control.wrapper));
+    } else {
+      quantityField.classList.add('standalone-quantity');
+      box.append(...controls.map(control=>control.wrapper),quantityField);
     }
-    group.addEventListener('change', updateGroup);
-    const top = node('div', 'bin-select-top');
-    top.append(selectField(settings.groupLabel || DEFAULT_GROUP_LABEL, group), quantityField);
-    box.append(top);
-    if (subgroup) {
-      subgroup.addEventListener('change', updateChoices);
-      box.append(selectField(settings.subgroupLabel || DEFAULT_SUBGROUP_LABEL, subgroup));
-    }
-    box.append(selectField(settings.frequencyLabelText || DEFAULT_FREQUENCY_LABEL, choice));
-    updateGroup();
-  } else {
-    choice.append(selectOption('', 'Select a service'));
-    for (const service of settings.services) {
-      const schedule = readFrequency(service);
-      choice.append(selectOption(service.id, service.name + ' — ' +
-        frequencyLabel(schedule.frequencyType, schedule.frequencyInterval) +
-        ' (' + formatPrice(service.pricePence) + ')'));
-    }
-    const top = node('div', 'bin-select-top');
-    top.append(selectField('Service', choice), quantityField);
-    box.append(top);
+    updateFrom(0);
+    return {box,getServiceId:()=>controls[controls.length-1].selected()?.services[0]?.id || ''};
   }
-  choice.addEventListener('change', onChange);
-  return { box, getServiceId: () => choice.value };
+  const control=choiceControl('Service','dropdown',onChange);
+  const options=settings.services.map(service=>{
+    const schedule=readFrequency(service);
+    return {value:service.id,label:service.name + ' — ' + frequencyLabel(schedule.frequencyType,schedule.frequencyInterval) +
+      ' ('+formatPrice(service.pricePence)+')',services:[service]};
+  });
+  control.setOptions(options,shouldAutoSelect(settings,'service',options.length),shouldHideChoice(settings,options.length));
+  const top=node('div','bin-select-top');
+  top.append(control.wrapper,quantityField);
+  box.append(top);
+  return {box,getServiceId:()=>control.value()};
 }
 function serviceCards(settings, formatPrice, rowId, quantityField, onChange) {
   const box = node('div', 'service-list bin-card-list');
+  const automatic = shouldAutoSelect(settings,'service',settings.services.length);
+  const hide = shouldHideChoice(settings,settings.services.length);
   for (const service of settings.services) {
     const choice = node('label', 'service-choice');
     const radio = node('input');
@@ -133,6 +182,8 @@ function serviceCards(settings, formatPrice, rowId, quantityField, onChange) {
     radio.name = 'service-choice-' + rowId;
     radio.value = service.id;
     radio.required = true;
+    radio.checked = automatic;
+    choice.hidden = hide;
     radio.addEventListener('change', onChange);
     const names = node('span');
     names.append(node('span', 'service-name', service.name));
@@ -282,24 +333,40 @@ function bookingBasket(settings, currency, onValidity) {
   add.addEventListener('click', addRow);
   box.append(list, add, summary);
   addRow();
-  return { box, selections, valid: () => Boolean(currentCart), refresh };
+  summary.tabIndex = -1;
+  return { box, summary, selections, valid: () => Boolean(currentCart), refresh };
 }
 function render(data) {
   config = data;
   root.replaceChildren();
-  const settings = data.settings;
+  const settings = { ...data.settings, ...presentationSettings(data.settings) };
   const wrap = node('div', 'widget-wrap');
-  wrap.style.setProperty('--accent', settings.accent || '#16b8a6');
+  const accent=settings.accent || '#16b8a6';
+  wrap.style.setProperty('--accent',accent);
+  // Choose readable text for either a dark or a light custom accent.
+  const rgb=accent.slice(1).match(/.{2}/g)?.map(value=>parseInt(value,16)/255) || [0,0,0];
+  const luminance=rgb.map(value=>value<=0.04045?value/12.92:((value+0.055)/1.055)**2.4)
+    .reduce((sum,value,index)=>sum+value*[0.2126,0.7152,0.0722][index],0);
+  wrap.style.setProperty('--accent-ink',luminance>0.179?'#000000':'#ffffff');
+  wrap.dataset.font=settings.fontStyle;
+  wrap.dataset.surface=settings.surfaceStyle;
+  wrap.dataset.corners=settings.cornerStyle;
+  wrap.dataset.buttonStyle=settings.buttonStyle;
   wrap.append(node('div', 'widget-kicker', data.businessName.toUpperCase()));
   wrap.append(node('h1', '', settings.heading));
   wrap.append(node('p', '', settings.description || 'Request your booking below.'));
   const form = node('form');
+  form.noValidate = true; // Validate current settings and contact values explicitly on submission.
   const currency = new Intl.NumberFormat('en-GB', { style: 'currency', currency: settings.currency || 'GBP' });
-  const submit = node('button', '', 'Request booking →');
+  const wizard=settings.formFlow==='wizard';
+  const steps=bookingSteps(settings);
+  let stepIndex=0;
+  const submit = node('button', 'primary-action', 'Request booking →');
   submit.type = 'submit';
-  const basket = bookingBasket(settings, currency, valid => {
+  function updateSubmit(valid) {
     submit.disabled = !data.available || submitting || !valid;
-  });
+  }
+  const basket = bookingBasket(settings, currency, updateSubmit);
   const details = node('div', 'details');
   details.append(
     field('customerName', 'Full name *', 'text', true),
@@ -309,14 +376,109 @@ function render(data) {
     field('addressLine', 'Full address *', 'text', true, true)
   );
   if (settings.notesEnabled) details.append(field('notes', 'Additional notes', null, false, true));
-  form.append(details);
-  form.append(basket.box, submit);
-  submit.disabled = !data.available || !basket.valid();
+  const contactInput=name=>details.querySelector('[name="'+name+'"]');
+  function syncContactValidity() {
+    const email=contactInput('email'), phone=contactInput('phone');
+    const name=contactInput('customerName'), address=contactInput('addressLine'), postcode=contactInput('postcode');
+    email.setCustomValidity(!email.value.trim() && !phone.value.trim() && !settings.emailRequired && !settings.phoneRequired
+      ? 'Enter an email address or phone number.' : '');
+    name.setCustomValidity(name.value.trim().length<2?'Enter your full name.':'');
+    address.setCustomValidity(address.value.trim().length<4?'Enter your full address.':'');
+    postcode.setCustomValidity(!postcode.value.trim()?'Enter your postcode.':'');
+  }
+  details.addEventListener('input',syncContactValidity);
+  details.addEventListener('change',syncContactValidity);
+  syncContactValidity();
+  const detailsSection=node('section','contact-section');
+  const detailsHeading=node('h2','section-title','Your details');
+  if (wizard) detailsSection.append(detailsHeading);
+  detailsSection.append(details);
+  const review=node('section','booking-review');
+  review.append(node('h2','section-title','Review your booking'));
+  const contactReview=node('div','review-contact');
+  const reviewSummary=node('div','review-summary');
+  review.append(contactReview,reviewSummary,node('p','basket-note','Please check your details and bin collection dates before submitting. Cleaning dates are subject to confirmation.'));
+  const panels={details:detailsSection,bins:basket.box,review};
+  const stepNames={details:'Your details',bins:'Your bins',review:'Review'};
+  const stepStatus=node('div','wizard-progress');
+  stepStatus.setAttribute('aria-live','polite');
+  const nav=node('div','wizard-nav');
+  const back=node('button','wizard-back','← Back');
+  const next=node('button','primary-action','Continue →');
+  back.type=next.type='button';
+  function refreshReview() {
+    contactReview.replaceChildren(node('h3','','Contact details'));
+    for (const [key,label] of [['customerName','Name'],['addressLine','Address'],['postcode','Postcode'],['email','Email'],['phone','Phone'],['notes','Notes']]) {
+      const value=contactInput(key)?.value.trim();
+      if (value) {
+        const line=node('div','review-detail');
+        line.append(node('strong','',label),node('span','',value));
+        contactReview.append(line);
+      }
+    }
+    const copy=basket.summary.cloneNode(true);
+    copy.removeAttribute('aria-live');
+    copy.removeAttribute('tabindex');
+    reviewSummary.replaceChildren(copy);
+  }
+  function showStep(index, focus=false) {
+    stepIndex=index;
+    const key=steps[index];
+    if (key==='review') {basket.refresh();refreshReview();}
+    for (const step of steps) panels[step].hidden=step!==key;
+    stepStatus.textContent='Step '+(index+1)+' of '+steps.length+' · '+stepNames[key];
+    back.hidden=index===0;
+    next.hidden=key==='review';
+    submit.hidden=key!=='review';
+    updateSubmit(basket.valid());
+    if (focus) {
+      stepStatus.tabIndex=-1;
+      stepStatus.focus({preventScroll:true});
+      stepStatus.scrollIntoView({block:'nearest'});
+    }
+    postHeight();
+  }
+  function validateStep(key, report=false) {
+    if (key==='details') syncContactValidity();
+    if (key==='bins') basket.refresh();
+    const invalid=Array.from(panels[key].querySelectorAll('input,select,textarea')).find(control=>!control.checkValidity());
+    const valid=!invalid && (key!=='bins' || basket.valid());
+    if (!valid && report) {
+      if (invalid) invalid.reportValidity();
+      else basket.summary.focus();
+    }
+    return valid;
+  }
+  function advance() {
+    if (!submitting && stepIndex<steps.length-1 && validateStep(steps[stepIndex],true)) showStep(stepIndex+1,true);
+  }
+  for (const key of steps) form.append(panels[key]);
+  if (wizard) {
+    // Hidden steps remain enabled so their values are included in FormData.
+    // Validate each step explicitly before moving or submitting.
+    form.noValidate=true;
+    form.prepend(stepStatus);
+    nav.append(back,next,submit);
+    form.append(nav);
+    back.addEventListener('click',()=>{if(!submitting && stepIndex>0)showStep(stepIndex-1,true);});
+    next.addEventListener('click',advance);
+    showStep(0);
+  } else {
+    form.append(submit);
+    updateSubmit(basket.valid());
+  }
   form.addEventListener('submit', async (event) => {
     event.preventDefault();
-    if (submitting || !data.available) return;
-    basket.refresh();
-    if (!basket.valid()) return;
+    if (submitting) return;
+    if (wizard && steps[stepIndex]!=='review') {advance();return;}
+    if (!data.available) return;
+    for (const key of steps.filter(step=>step!=='review')) {
+      if (!validateStep(key)) {
+        if (wizard) showStep(steps.indexOf(key),true);
+        validateStep(key,true);
+        return;
+      }
+    }
     const values = new FormData(form);
     const booking = Object.fromEntries(['customerName','email','phone','postcode','addressLine','notes']
       .filter(key => values.has(key)).map(key => [key, values.get(key)]));
@@ -324,6 +486,7 @@ function render(data) {
     submitting = true;
     submit.disabled = true;
     submit.textContent = 'Submitting…';
+    back.disabled = true;
     try {
       const r = await fetch('/api/submit-booking', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -334,7 +497,7 @@ function render(data) {
       form.replaceChildren(node('h2', '', 'Booking confirmed'));
       status('Your booking reference: ' + result.reference);
     } catch (error) { status(error.message, true); }
-    finally { submitting = false; submit.textContent = 'Request booking →'; submit.disabled = !data.available || !basket.valid(); }
+    finally { submitting = false; back.disabled = false; submit.textContent = 'Request booking →'; updateSubmit(basket.valid()); }
   });
   wrap.append(form);
   wrap.append(node('div', 'powered', 'Powered by BookingKit'));

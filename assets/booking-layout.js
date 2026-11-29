@@ -27,6 +27,56 @@ export function cleanGroup(value) {
   return value.trim().replace(/\s+/g, ' ').slice(0, MAX_GROUP_LENGTH);
 }
 
+export const PRESENTATION_DEFAULTS = Object.freeze({
+  groupControl: 'dropdown', subgroupControl: 'dropdown', frequencyControl: 'dropdown',
+  contactPlacement: 'first', formFlow: 'single', singleChoiceMode: 'type_only',
+  fontStyle: 'system', surfaceStyle: 'white', cornerStyle: 'soft', buttonStyle: 'filled'
+});
+const PRESENTATION_CHOICES = {
+  groupControl: ['dropdown','buttons','bins'],
+  subgroupControl: ['dropdown','buttons'],
+  frequencyControl: ['dropdown','buttons'],
+  contactPlacement: ['first','last'],
+  formFlow: ['single','wizard'],
+  singleChoiceMode: ['type_only','auto_all','hide_all'],
+  fontStyle: ['system','arial','serif'],
+  surfaceStyle: ['white','soft','cream'],
+  cornerStyle: ['square','soft','round'],
+  buttonStyle: ['filled','outline']
+};
+export function availableSelectionOrders(nested) {
+  return nested
+    ? ['group-subgroup-frequency','subgroup-group-frequency','group-frequency-subgroup',
+       'subgroup-frequency-group','frequency-group-subgroup','frequency-subgroup-group']
+    : ['group-frequency','frequency-group'];
+}
+export function presentationSettings(input = {}) {
+  const result = {};
+  for (const [key, choices] of Object.entries(PRESENTATION_CHOICES)) {
+    const value = input[key] ?? PRESENTATION_DEFAULTS[key];
+    if (!choices.includes(value)) throw new Error('Invalid form presentation setting: ' + key);
+    result[key] = value;
+  }
+  const orders = availableSelectionOrders(input.groupedSubcategory === true);
+  // Settings created before the order selector use their original order.
+  // Ignore an order from a different layout when switching presets.
+  result.selectionOrder = orders.includes(input.selectionOrder) ? input.selectionOrder : orders[0];
+  return result;
+}
+export function selectionLevels(settings) {
+  return presentationSettings(settings).selectionOrder.split('-');
+}
+export function shouldAutoSelect(settings, level, count) {
+  return count === 1 && (level === 'subgroup' ||
+    ['auto_all','hide_all'].includes(settings.singleChoiceMode));
+}
+export function shouldHideChoice(settings, count) {
+  return count === 1 && settings.singleChoiceMode === 'hide_all';
+}
+export function bookingSteps(settings) {
+  const steps = settings.contactPlacement === 'last' ? ['bins','details'] : ['details','bins'];
+  return settings.formFlow === 'wizard' ? [...steps,'review'] : steps;
+}
 export function bookingLayoutSettings(input, services) {
   const layout = input?.bookingLayout ?? 'cards';
   if (!BOOKING_LAYOUTS.includes(layout)) throw new Error('Choose a valid booking form layout');
@@ -41,7 +91,8 @@ export function bookingLayoutSettings(input, services) {
   if (layout === 'grouped' && groupedSubcategory && services.some(service => !cleanGroup(service?.subgroup))) {
     throw new Error('Enter a bin type / size (subcategory) for every booking option before enabling the extra dropdown');
   }
-  return { bookingLayout: layout, groupLabel, frequencyLabelText, groupedSubcategory, subgroupLabel };
+  return { bookingLayout: layout, groupLabel, frequencyLabelText, groupedSubcategory, subgroupLabel,
+    ...presentationSettings({ ...input, groupedSubcategory }) };
 }
 
 /** Group by the owner's explicit group text, never by guesses from service names.
@@ -82,4 +133,41 @@ export function groupedServiceOptions(services, formatPrice) {
     id: service.id,
     label: frequency + (counts.get(frequency) > 1 ? ' — ' + service.name : '') + ' (' + formatPrice(service.pricePence) + ')'
   }));
+}
+
+/** Each intermediate choice filters the existing service catalogue; the final
+ * choice always resolves to exactly one website service ID (including duplicates
+ * with the same labels/frequency). No unconfigured combinations are invented. */
+export function selectionOptions(services, level, final, formatPrice) {
+  if (!['group','subgroup','frequency'].includes(level)) throw new Error('Invalid selection level');
+  if (!final && level !== 'frequency') {
+    return groupBookingServices(services,level).map(group=>({value:group.key,label:group.label,services:group.services}));
+  }
+  if (!final) {
+    const grouped = new Map();
+    for (const service of services) {
+      const schedule = readFrequency(service);
+      const key = schedule.frequencyType + ':' + (schedule.frequencyInterval ?? '');
+      if (!grouped.has(key)) grouped.set(key,{value:key,label:frequencyLabel(schedule.frequencyType,schedule.frequencyInterval),services:[]});
+      grouped.get(key).services.push(service);
+    }
+    return [...grouped.values()].map(option=>{
+      const prices = new Set(option.services.map(service=>service.pricePence));
+      return {...option,label:option.label+(prices.size===1?' ('+formatPrice(option.services[0].pricePence)+')':'')};
+    });
+  }
+  if (level === 'frequency') {
+    const labels = groupedServiceOptions(services,formatPrice);
+    return labels.map((option,index)=>({value:option.id,label:option.label,services:[services[index]]}));
+  }
+  const counts = new Map();
+  for (const service of services) {
+    const key = cleanGroup(service[level]).toLowerCase();
+    counts.set(key,(counts.get(key)||0)+1);
+  }
+  return services.map(service=>{
+    const label = cleanGroup(service[level]);
+    return {value:service.id,label:label+(counts.get(label.toLowerCase())>1?' — '+service.name:'')+
+      ' ('+formatPrice(service.pricePence)+')',services:[service]};
+  });
 }

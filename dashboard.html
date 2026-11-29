@@ -70,14 +70,33 @@
                 </label>
                 <p class="hint" id="form-layout-hint" aria-live="polite">Choose how services are displayed on your website.</p>
                 <div id="form-group-label-fields" class="field-stack" hidden>
-                  <label>First dropdown label<input id="form-group-label" maxlength="50" value="Bin colour"></label>
+                  <label>Colour / main group label<input id="form-group-label" maxlength="50" value="Bin colour"></label>
                   <div id="form-subgroup-label-fields" class="field-stack" hidden>
-                    <label>Second dropdown label<input id="form-subgroup-label" maxlength="50" value="Bin type / size"></label>
+                    <label>Type / size label<input id="form-subgroup-label" maxlength="50" value="Bin type / size"></label>
                     <p class="hint">Set your own categories on each booking option below, such as Household, Commercial under 360L, Commercial 660L or Commercial 1100L. Only categories you configure for the selected colour appear to customers. If just one type is available it is selected automatically.</p>
                   </div>
-                  <label>Final dropdown label<input id="form-frequency-label" maxlength="50" value="Cleaning frequency"></label>
-                  <p class="hint">Use the same first group for related options, for example Black for household Black and commercial Black. Customers then choose the available type (if enabled), frequency and price.</p>
+                  <label>Frequency label<input id="form-frequency-label" maxlength="50" value="Cleaning frequency"></label>
+                  <label>Selection order<select id="form-selection-order"></select></label>
+                  <label>Colour / group selector<select id="form-group-control"><option value="dropdown">Dropdown</option><option value="buttons">Tap-to-select buttons</option><option value="bins">Visual bin buttons</option></select></label>
+                  <label id="form-subgroup-control-field">Type / size selector<select id="form-subgroup-control"><option value="dropdown">Dropdown</option><option value="buttons">Tap-to-select buttons</option></select></label>
+                  <label>Frequency selector<select id="form-frequency-control"><option value="dropdown">Dropdown</option><option value="buttons">Tap-to-select buttons</option></select></label>
+                  <p class="hint">Use the same colour / group for related services. Your chosen selection order determines what customers see first.</p>
                 </div>
+              </div>
+              <div class="mapping-block">
+                <h3>Booking experience</h3>
+                <label>Page layout<select id="form-flow"><option value="single">Single page</option><option value="wizard">Step-by-step with review</option></select></label>
+                <label>Contact details position<select id="form-contact-placement"><option value="first">Before choosing bins</option><option value="last">After choosing bins</option></select></label>
+                <label>When only one choice is available<select id="form-single-choice"><option value="type_only">Auto-select bin type / size only</option><option value="auto_all">Auto-select all single choices</option><option value="hide_all">Auto-select and hide single choices</option></select></label>
+                <p class="hint">The wizard keeps all selected bins and collection dates when customers move between steps.</p>
+              </div>
+              <div class="mapping-block">
+                <h3>Form appearance</h3>
+                <label>Font<select id="form-font-style"><option value="system">Modern (system font)</option><option value="arial">Arial</option><option value="serif">Classic serif</option></select></label>
+                <label>Background<select id="form-surface-style"><option value="white">White</option><option value="soft">Soft grey</option><option value="cream">Warm cream</option></select></label>
+                <label>Corners<select id="form-corner-style"><option value="soft">Soft rounded</option><option value="square">Square</option><option value="round">Extra rounded</option></select></label>
+                <label>Primary buttons<select id="form-button-style"><option value="filled">Filled</option><option value="outline">Outline</option></select></label>
+                <p class="hint">Use the accent colour above to match your website. Save form settings to update the booking preview.</p>
               </div>
               <datalist id="booking-group-suggestions"></datalist>
               <datalist id="booking-subgroup-suggestions"></datalist>
@@ -168,6 +187,6 @@
       </div>
     </section>
   </main>
-  <script type="module" src="/assets/dashboard.js?v=layout-choice-20261129"></script>
+  <script type="module" src="/assets/dashboard.js?v=flex-designer-20261129"></script>
 </body>
 </html>

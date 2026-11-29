@@ -1,7 +1,7 @@
 import { parseAuthRedirect, passwordValidationError, recoveryEndpoint } from './auth-recovery.js';
 import { eligibleSqueegeeJobChoices } from './test-job-choices.js?v=full-catalog-20261129';
 import { MAX_SERVICES, makeServiceDrafts, newServiceDraft, changeServiceMapping, serviceSettingsFromDrafts } from './service-designer.js?v=subcategory-20261129';
-import { bookingLayoutSettings, designerLayoutValue, layoutFromDesignerChoice, cleanGroup, DEFAULT_GROUP_LABEL, DEFAULT_SUBGROUP_LABEL, DEFAULT_FREQUENCY_LABEL, MAX_GROUP_LENGTH } from './booking-layout.js?v=layout-choice-20261129';
+import { bookingLayoutSettings, designerLayoutValue, layoutFromDesignerChoice, cleanGroup, DEFAULT_GROUP_LABEL, DEFAULT_SUBGROUP_LABEL, DEFAULT_FREQUENCY_LABEL, MAX_GROUP_LENGTH, presentationSettings, availableSelectionOrders } from './booking-layout.js?v=flex-designer-20261129';
 import { FREQUENCY_TYPES, MAX_INTERVAL, readFrequency, frequencyLabel } from './frequency.js?v=flex-frequency-20261129';
 const el = (id) => document.getElementById(id);
 let client = null;
@@ -218,16 +218,36 @@ function refreshGroupSuggestions() {
     }
   }
 }
+const PRESENTATION_FIELDS = {
+  groupControl:'form-group-control', subgroupControl:'form-subgroup-control',
+  frequencyControl:'form-frequency-control', contactPlacement:'form-contact-placement',
+  formFlow:'form-flow', singleChoiceMode:'form-single-choice', fontStyle:'form-font-style',
+  surfaceStyle:'form-surface-style', cornerStyle:'form-corner-style', buttonStyle:'form-button-style'
+};
+function refreshSelectionOrder(preferred = el('form-selection-order').value) {
+  const picker = el('form-selection-order');
+  const nested = el('form-booking-layout').value === 'grouped_nested';
+  const orders = availableSelectionOrders(nested);
+  const labels = {
+    group: cleanGroup(el('form-group-label').value) || DEFAULT_GROUP_LABEL,
+    subgroup: cleanGroup(el('form-subgroup-label').value) || DEFAULT_SUBGROUP_LABEL,
+    frequency: cleanGroup(el('form-frequency-label').value) || DEFAULT_FREQUENCY_LABEL
+  };
+  picker.replaceChildren(...orders.map(value=>option(value,value.split('-').map(key=>labels[key]).join(' → '))));
+  picker.value = orders.includes(preferred) ? preferred : orders[0];
+}
 function refreshLayoutControls() {
   const layout = el('form-booking-layout').value;
   const nested = layout === 'grouped_nested';
   const grouped = layout === 'grouped' || nested;
   el('form-group-label-fields').hidden = !grouped;
   el('form-subgroup-label-fields').hidden = !nested;
+  el('form-subgroup-control-field').hidden = !nested;
+  refreshSelectionOrder();
   el('form-layout-hint').textContent = grouped
     ? nested
-      ? 'Three dropdowns: choose the colour, then bin type / size, then the available cleaning frequency and price.'
-      : 'Two dropdowns: choose the group (such as bin colour), then an available cleaning frequency and price.'
+      ? 'Three dependent selections, in the order you choose below. Each shows only available options.'
+      : 'Two dependent selections: colour / group and frequency, in your chosen order.'
     : layout === 'dropdown'
       ? 'One compact dropdown lists each customer-facing service, frequency and price.'
       : 'Each booking option appears as its own selectable card, with frequency and price.';
@@ -496,6 +516,9 @@ function render() {
   el('form-group-label').value = s.groupLabel || DEFAULT_GROUP_LABEL;
   el('form-subgroup-label').value = s.subgroupLabel || DEFAULT_SUBGROUP_LABEL;
   el('form-frequency-label').value = s.frequencyLabelText || DEFAULT_FREQUENCY_LABEL;
+  const presentation = presentationSettings(s);
+  for (const [key,id] of Object.entries(PRESENTATION_FIELDS)) el(id).value = presentation[key];
+  refreshSelectionOrder(presentation.selectionOrder);
   serviceDrafts = makeServiceDrafts(s.services);
   el('form-domains').value = (s.allowedOrigins || []).join('\n');
   if (catalogBusinessId !== selectedId) serviceCatalog = [];
@@ -677,7 +700,9 @@ el('settings-form').addEventListener('submit', async (event) => {
       ...layoutFromDesignerChoice(el('form-booking-layout').value),
       groupLabel: el('form-group-label').value,
       subgroupLabel: el('form-subgroup-label').value,
-      frequencyLabelText: el('form-frequency-label').value
+      frequencyLabelText: el('form-frequency-label').value,
+      selectionOrder: el('form-selection-order').value,
+      ...Object.fromEntries(Object.entries(PRESENTATION_FIELDS).map(([key,id])=>[key,el(id).value]))
     }, services);
     const settings = {
       ...layoutSettings,
@@ -696,6 +721,7 @@ el('settings-form').addEventListener('submit', async (event) => {
 el('form-booking-layout').addEventListener('change', refreshLayoutControls);
 el('form-group-label').addEventListener('change', refreshLayoutControls);
 el('form-subgroup-label').addEventListener('change', refreshLayoutControls);
+el('form-frequency-label').addEventListener('change', () => refreshSelectionOrder());
 el('import-squeegee-service').addEventListener('change', () => {
   el('add-squeegee-service').disabled = !el('import-squeegee-service').value ||
     catalogBusinessId !== selectedId || catalogueLoading || serviceDrafts.length >= MAX_SERVICES;

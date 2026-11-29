@@ -25,3 +25,41 @@
 
 /* Required per-bin collection date, below service and quantity. */
 .bin-empty-date{margin-top:13px}.bin-empty-date input[type=date]{min-height:46px;font-size:14px;min-width:0;max-width:100%;color:#153440}.bin-empty-date small{font-weight:400;line-height:1.5}.basket-item-name .basket-empty-date{color:#3c5660}
+
+/* Owner-selected form presentation. All controls preserve readable labels. */
+[hidden]{display:none!important}
+.widget-wrap{--radius:9px;--surface:#fff;--accent-ink:#fff;background:var(--surface)}
+.widget-wrap[data-font=arial]{font-family:Arial,sans-serif}
+.widget-wrap[data-font=serif]{font-family:Georgia,'Times New Roman',serif}
+.widget-wrap[data-surface=soft]{--surface:#f5f8f9}
+.widget-wrap[data-surface=cream]{--surface:#fff9e9}
+.widget-wrap[data-corners=square]{--radius:0px}
+.widget-wrap[data-corners=round]{--radius:18px}
+.widget-wrap input:not([type=radio]),.widget-wrap textarea,.widget-wrap select,.widget-wrap button,
+.widget-wrap .service-choice,.widget-wrap .booking-line,.widget-wrap .basket-summary,.widget-wrap .status,.widget-wrap .review-contact{border-radius:var(--radius)}
+.widget-wrap .primary-action{color:var(--accent-ink);border:1px solid var(--accent);background:var(--accent)}
+.widget-wrap[data-button-style=outline] .primary-action{background:#fff;color:#19303a;border:2px solid var(--accent)}
+.widget-wrap .primary-action:disabled{background:#e2ebed;border-color:#d5e1e3;color:#657d84}
+.widget-wrap button:focus-visible,.widget-wrap select:focus-visible{outline:2px solid #19303a;outline-offset:2px}
+.choice-buttons{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,130px),1fr));gap:8px}
+.choice-buttons.bin-buttons{grid-template-columns:repeat(auto-fit,minmax(min(100%,87px),1fr))}
+.widget-wrap .choice-button{display:flex;align-items:center;justify-content:center;flex-direction:column;gap:8px;min-height:48px;background:#fff;color:#19303a;border:1px solid #cddde2;margin:0;padding:10px 8px;font-size:12px;font-weight:650;overflow-wrap:anywhere}
+.widget-wrap .choice-button[aria-pressed=true]{border:2px solid var(--accent);padding:9px 7px;background:#f1f8f8;box-shadow:inset 0 0 0 1px #d6e5e4}
+.choice-empty{margin:0;font-weight:400;grid-column:1/-1}
+.bin-picture{--bin-colour:#82959e;position:relative;display:block;width:34px;height:42px;flex:0 0 auto}
+.bin-lid{position:absolute;left:2px;right:2px;top:5px;height:7px;background:var(--bin-colour);border:1px solid #526069;border-radius:2px}
+.bin-lid:before{content:'';position:absolute;left:10px;right:10px;top:-5px;height:4px;background:var(--bin-colour);border-radius:2px 2px 0 0}
+.bin-body{position:absolute;left:5px;right:5px;top:12px;bottom:5px;background:var(--bin-colour);clip-path:polygon(0 0,100% 0,88% 100%,12% 100%);border-top:1px solid #526069}
+.bin-body:after{content:'';position:absolute;inset:5px 7px;background:repeating-linear-gradient(90deg,#fff2 0 1px,transparent 1px 5px)}
+.bin-wheels{position:absolute;bottom:2px;left:6px;width:6px;height:7px;background:#303b40;border-radius:2px;box-shadow:16px 0 #303b40}
+.standalone-quantity,.bin-select-top:has(>[hidden])>.widget-select-field{max-width:120px}
+.bin-select-top:has(>[hidden]){grid-template-columns:1fr}
+.contact-section{margin:18px 0 0}.section-title{font-size:16px;margin:0 0 14px}
+.booking-basket+.contact-section{margin-top:24px}
+.wizard-progress{font-size:12px;font-weight:750;color:#47646b;border-bottom:1px solid #dce8eb;padding:8px 0 12px;margin-top:16px}
+.wizard-nav{display:flex;gap:10px;align-items:stretch;margin-top:18px}
+.wizard-nav button{margin:0}.wizard-nav .wizard-back{background:#fff;color:#19303a;border:1px solid #cddde2;width:auto;flex:0 0 auto}
+.wizard-nav .primary-action{flex:1}
+.booking-review{display:grid;gap:12px;margin-top:20px}.booking-review .section-title{margin-bottom:0}
+.review-contact{display:grid;gap:9px;background:#fff;border:1px solid #dce8eb;padding:14px}.review-contact h3{margin:0;font-size:15px}
+.review-detail{display:grid;grid-template-columns:68px minmax(0,1fr);gap:10px;font-size:13px}.review-detail span{overflow-wrap:anywhere;white-space:pre-wrap}
