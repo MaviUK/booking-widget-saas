@@ -2,7 +2,7 @@ import { getUser, getOwnerBusiness, db, decrypt, readJSON, response } from '../.
 import { normaliseBooking } from '../../lib/core.mjs';
 import { getSqueegeeServices } from '../../lib/squeegee.mjs';
 import { previewCustomerMatch } from '../../lib/squeegee-customers.mjs';
-import { validateTestDate } from '../../lib/booking-dry-run.mjs';
+import { validateTestDate, ukToday } from '../../lib/booking-dry-run.mjs';
 import { buildUnscheduledTestJob, postSingleTestJob, verifyPostedTestJob } from '../../lib/squeegee-test-job.mjs';
 
 /**
@@ -53,7 +53,10 @@ export default async (req) => {
     let booking, proposedDate;
     try {
       booking = normaliseBooking(body.booking, settings);
-      proposedDate = validateTestDate(body.proposedDate);
+      // This test job deliberately has NO appointment date. Record the
+      // owner's optional preview date (or today) for audit only; never pass
+      // this value to the Squeegee job-creation payload.
+      proposedDate = validateTestDate(body.proposedDate || ukToday());
     } catch (error) { return response({ error: error.message }, 400); }
     const service = settings.services.find(s => s.id === booking.serviceId);
     if (!service || service.cadence !== 'one_off' ||
