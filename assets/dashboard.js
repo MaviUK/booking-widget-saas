@@ -1,7 +1,7 @@
 import { parseAuthRedirect, passwordValidationError, recoveryEndpoint } from './auth-recovery.js';
 import { eligibleSqueegeeJobChoices } from './test-job-choices.js?v=full-catalog-20261129';
-import { MAX_SERVICES, makeServiceDrafts, newServiceDraft, changeServiceMapping, serviceSettingsFromDrafts } from './service-designer.js?v=grouped-layout-20261129';
-import { bookingLayoutSettings, cleanGroup, DEFAULT_GROUP_LABEL, DEFAULT_FREQUENCY_LABEL, MAX_GROUP_LENGTH } from './booking-layout.js?v=grouped-layout-20261129';
+import { MAX_SERVICES, makeServiceDrafts, newServiceDraft, changeServiceMapping, serviceSettingsFromDrafts } from './service-designer.js?v=subcategory-20261129';
+import { bookingLayoutSettings, cleanGroup, DEFAULT_GROUP_LABEL, DEFAULT_SUBGROUP_LABEL, DEFAULT_FREQUENCY_LABEL, MAX_GROUP_LENGTH } from './booking-layout.js?v=subcategory-20261129';
 import { FREQUENCY_TYPES, MAX_INTERVAL, readFrequency, frequencyLabel } from './frequency.js?v=flex-frequency-20261129';
 const el = (id) => document.getElementById(id);
 let client = null;
@@ -205,23 +205,29 @@ function labelledField(title, control) {
   return label;
 }
 function refreshGroupSuggestions() {
-  const list = el('booking-group-suggestions');
-  const seen = new Set();
-  list.replaceChildren();
-  for (const draft of serviceDrafts) {
-    const group = cleanGroup(draft.group);
-    if (group && !seen.has(group.toLowerCase())) {
-      seen.add(group.toLowerCase());
-      list.append(option(group, group));
+  for (const [field, listId] of [['group','booking-group-suggestions'],['subgroup','booking-subgroup-suggestions']]) {
+    const list = el(listId);
+    const seen = new Set();
+    list.replaceChildren();
+    for (const draft of serviceDrafts) {
+      const group = cleanGroup(draft[field]);
+      if (group && !seen.has(group.toLowerCase())) {
+        seen.add(group.toLowerCase());
+        list.append(option(group, group));
+      }
     }
   }
 }
 function refreshLayoutControls() {
   const layout = el('form-booking-layout').value;
   const grouped = layout === 'grouped';
+  const nested = grouped && el('form-grouped-subcategory').checked;
   el('form-group-label-fields').hidden = !grouped;
-  el('form-layout-hint').textContent = layout === 'grouped'
-    ? 'Two dropdowns: choose the group (such as bin colour), then an available cleaning frequency and price.'
+  el('form-subgroup-label-fields').hidden = !nested;
+  el('form-layout-hint').textContent = grouped
+    ? nested
+      ? 'Three dropdowns: choose the colour, then bin type / size, then the available cleaning frequency and price.'
+      : 'Two dropdowns: choose the group (such as bin colour), then an available cleaning frequency and price.'
     : layout === 'dropdown'
       ? 'One compact dropdown lists each customer-facing service, frequency and price.'
       : 'Each booking option appears as its own selectable card, with frequency and price.';
@@ -229,6 +235,7 @@ function refreshLayoutControls() {
 }
 function renderServiceMappings() {
   const grouped = el('form-booking-layout').value === 'grouped';
+  const nested = grouped && el('form-grouped-subcategory').checked;
   refreshGroupSuggestions();
   const container = el('squeegee-mapping-list');
   const current = selected();
@@ -385,6 +392,19 @@ function renderServiceMappings() {
       group.addEventListener('change', refreshGroupSuggestions);
       const label = cleanGroup(el('form-group-label').value) || DEFAULT_GROUP_LABEL;
       card.append(labelledField(label + ' (group)', group));
+      if (nested) {
+        const subgroup = document.createElement('input');
+        subgroup.type = 'text';
+        subgroup.maxLength = MAX_GROUP_LENGTH;
+        subgroup.required = true;
+        subgroup.placeholder = 'e.g. Household or Commercial 660L';
+        subgroup.setAttribute('list', 'booking-subgroup-suggestions');
+        subgroup.value = draft.subgroup || '';
+        subgroup.addEventListener('input', () => { draft.subgroup = subgroup.value; });
+        subgroup.addEventListener('change', refreshGroupSuggestions);
+        const subLabel = cleanGroup(el('form-subgroup-label').value) || DEFAULT_SUBGROUP_LABEL;
+        card.append(labelledField(subLabel + ' (subcategory)', subgroup));
+      }
     }
     card.append(fields, frequencyHint);
     container.append(card);
@@ -473,6 +493,8 @@ function render() {
   el('form-notes-enabled').checked = s.notesEnabled !== false;
   el('form-booking-layout').value = ['cards', 'dropdown', 'grouped'].includes(s.bookingLayout) ? s.bookingLayout : 'cards';
   el('form-group-label').value = s.groupLabel || DEFAULT_GROUP_LABEL;
+  el('form-grouped-subcategory').checked = s.groupedSubcategory === true;
+  el('form-subgroup-label').value = s.subgroupLabel || DEFAULT_SUBGROUP_LABEL;
   el('form-frequency-label').value = s.frequencyLabelText || DEFAULT_FREQUENCY_LABEL;
   serviceDrafts = makeServiceDrafts(s.services);
   el('form-domains').value = (s.allowedOrigins || []).join('\n');
@@ -654,6 +676,8 @@ el('settings-form').addEventListener('submit', async (event) => {
     const layoutSettings = bookingLayoutSettings({
       bookingLayout: el('form-booking-layout').value,
       groupLabel: el('form-group-label').value,
+      groupedSubcategory: el('form-grouped-subcategory').checked,
+      subgroupLabel: el('form-subgroup-label').value,
       frequencyLabelText: el('form-frequency-label').value
     }, services);
     const settings = {
@@ -672,6 +696,8 @@ el('settings-form').addEventListener('submit', async (event) => {
 });
 el('form-booking-layout').addEventListener('change', refreshLayoutControls);
 el('form-group-label').addEventListener('change', refreshLayoutControls);
+el('form-grouped-subcategory').addEventListener('change', refreshLayoutControls);
+el('form-subgroup-label').addEventListener('change', refreshLayoutControls);
 el('import-squeegee-service').addEventListener('change', () => {
   el('add-squeegee-service').disabled = !el('import-squeegee-service').value ||
     catalogBusinessId !== selectedId || catalogueLoading || serviceDrafts.length >= MAX_SERVICES;

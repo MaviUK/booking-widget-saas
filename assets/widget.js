@@ -1,5 +1,5 @@
 import { readFrequency, frequencyLabel } from './frequency.js?v=flex-frequency-20261129';
-import { groupBookingServices, groupedServiceOptions, DEFAULT_GROUP_LABEL, DEFAULT_FREQUENCY_LABEL } from './booking-layout.js?v=grouped-layout-20261129';
+import { groupBookingServices, groupedServiceOptions, DEFAULT_GROUP_LABEL, DEFAULT_SUBGROUP_LABEL, DEFAULT_FREQUENCY_LABEL } from './booking-layout.js?v=subcategory-20261129';
 
 import { MAX_BOOKING_LINES, MAX_BOOKING_QUANTITY, bookingQuantity, buildBookingCart, frequencySubtotals } from './booking-cart.js?v=empty-date-20261129';
 import { emptyDateBounds, validateNextEmptyDate, formatEmptyDate } from './booking-date.js?v=empty-date-20261129';
@@ -59,26 +59,52 @@ function serviceSelectors(settings, formatPrice, quantityField, onChange) {
   choice.required = true;
   if (settings.bookingLayout === 'grouped') {
     const groups = groupBookingServices(settings.services);
+    const nested = settings.groupedSubcategory === true;
     const group = node('select');
     group.required = true;
     group.append(selectOption('', 'Select ' + (settings.groupLabel || DEFAULT_GROUP_LABEL).toLowerCase()));
     for (const item of groups) group.append(selectOption(item.key, item.label));
+    const subgroup = nested ? node('select') : null;
+    if (subgroup) subgroup.required = true;
+    let subgroups = [];
+
     function updateChoices() {
-      const selected = groups.find(item => item.key === group.value);
-      choice.replaceChildren(selectOption('', selected ? 'Select frequency' : 'Choose a group first'));
-      if (selected) {
-        for (const item of groupedServiceOptions(selected.services, formatPrice)) {
+      const selectedGroup = groups.find(item => item.key === group.value);
+      const selectedSubgroup = nested ? subgroups.find(item => item.key === subgroup.value) : null;
+      const available = nested ? selectedSubgroup?.services : selectedGroup?.services;
+      choice.replaceChildren(selectOption('', available?.length ? 'Select frequency' :
+        nested && selectedGroup ? 'Choose bin type / size first' : 'Choose a group first'));
+      if (available?.length) {
+        for (const item of groupedServiceOptions(available, formatPrice)) {
           choice.append(selectOption(item.id, item.label));
         }
       }
-      choice.disabled = !selected;
+      choice.disabled = !available?.length;
       onChange();
     }
-    group.addEventListener('change', updateChoices);
+    function updateGroup() {
+      if (nested) {
+        const selected = groups.find(item => item.key === group.value);
+        subgroups = groupBookingServices(selected?.services || [], 'subgroup');
+        subgroup.replaceChildren(selectOption('', selected
+          ? 'Select ' + (settings.subgroupLabel || DEFAULT_SUBGROUP_LABEL).toLowerCase()
+          : 'Choose a group first'));
+        for (const item of subgroups) subgroup.append(selectOption(item.key, item.label));
+        subgroup.disabled = !subgroups.length;
+      }
+      // Changing any upstream choice discards the previous service ID.
+      updateChoices();
+    }
+    group.addEventListener('change', updateGroup);
     const top = node('div', 'bin-select-top');
     top.append(selectField(settings.groupLabel || DEFAULT_GROUP_LABEL, group), quantityField);
-    box.append(top, selectField(settings.frequencyLabelText || DEFAULT_FREQUENCY_LABEL, choice));
-    updateChoices();
+    box.append(top);
+    if (subgroup) {
+      subgroup.addEventListener('change', updateChoices);
+      box.append(selectField(settings.subgroupLabel || DEFAULT_SUBGROUP_LABEL, subgroup));
+    }
+    box.append(selectField(settings.frequencyLabelText || DEFAULT_FREQUENCY_LABEL, choice));
+    updateGroup();
   } else {
     choice.append(selectOption('', 'Select a service'));
     for (const service of settings.services) {
@@ -168,6 +194,10 @@ function bookingBasket(settings, currency, onValidity) {
           node('small', 'basket-empty-date', item.nextEmptyDate
             ? 'Next emptied: ' + formatEmptyDate(item.nextEmptyDate)
             : 'Next emptying date not selected'));
+        if (settings.bookingLayout === 'grouped' && settings.groupedSubcategory === true) {
+          const service = settings.services.find(entry => entry.id === item.serviceId);
+          if (service?.subgroup) name.append(node('small', '', [service.group, service.subgroup].filter(Boolean).join(' · ')));
+        }
         line.append(name, node('strong', '', formatPrice(item.lineTotalPence)));
         summary.append(line);
       }

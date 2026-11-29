@@ -1,7 +1,7 @@
 // Pure service-designer model. Squeegee identifiers remain private mappings;
 // generated website option identifiers are independent from the external IDs.
 import { explicitServiceFrequency, frequencySettings, savedFrequencySettings } from './frequency.js?v=flex-frequency-20261129';
-import { cleanGroup } from './booking-layout.js?v=grouped-layout-20261129';
+import { cleanGroup } from './booking-layout.js?v=subcategory-20261129';
 export const MAX_SERVICES = 100;
 const WEBSITE_ID = /^[a-z0-9-]{1,40}$/;
 const SQUEEGEE_ID = /^[a-zA-Z0-9_-]{6,100}$/;
@@ -15,6 +15,7 @@ export function makeServiceDrafts(services) {
     cadence: service.cadence,
     ...(service.cadence === 'custom' ? { frequencyType: service.frequencyType, frequencyInterval: service.frequencyInterval } : {}),
     ...(cleanGroup(service.group) ? { group: cleanGroup(service.group) } : {}),
+    ...(cleanGroup(service.subgroup) ? { subgroup: cleanGroup(service.subgroup) } : {}),
     squeegeeServiceId: service.squeegeeServiceId || null
   }));
 }
@@ -77,6 +78,7 @@ export function serviceSettingsFromDrafts(drafts) {
       throw new Error('Choose a valid Squeegee mapping for ' + name);
     }
     const group = cleanGroup(draft.group);
-    return { id, name, pricePence, ...schedule, squeegeeServiceId, ...(group ? { group } : {}) };
+    const subgroup = cleanGroup(draft.subgroup);
+    return { id, name, pricePence, ...schedule, squeegeeServiceId, ...(group ? { group } : {}), ...(subgroup ? { subgroup } : {}) };
   });
 }

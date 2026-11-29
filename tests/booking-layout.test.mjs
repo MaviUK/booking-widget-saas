@@ -53,3 +53,54 @@ test('group survives saving, editing and switching to cards; booking prices rema
   assert.equal(b.cadence,'one_off');
   assert.equal(b.serviceId,'black-one');
 });
+
+test('optional third selector defaults off; saved two-dropdown configurations remain valid',()=>{
+  const old=normaliseSettings({...defaultSettings,bookingLayout:'grouped',services:entries});
+  assert.equal(old.groupedSubcategory,false);
+  assert.equal(old.subgroupLabel,'Bin type / size');
+  assert.equal(publicSettings(old).groupedSubcategory,false);
+  assert.throws(()=>normaliseSettings({...old,groupedSubcategory:true}),/subcategory/);
+});
+const nestedEntries=[
+  {...entries[0],subgroup:'Household'},
+  {...entries[1],subgroup:' household '},
+  {...entries[2],subgroup:'Commercial 660L'},
+  {...entries[0],id:'black-large',name:'Black commercial 1100L',subgroup:'Commercial 1100L',pricePence:3500,cadence:'one_off'},
+  {...entries[0],id:'black-custom',name:'Black small commercial',subgroup:'Commercial under 360L',pricePence:1200,cadence:'weekly'}
+];
+test('three-step layout includes only configured colour, size and frequency combinations',()=>{
+  const s=normaliseSettings({...defaultSettings,bookingLayout:'grouped',groupedSubcategory:true,subgroupLabel:'Size and type',services:nestedEntries});
+  const pub=publicSettings(s);
+  assert.equal(pub.groupedSubcategory,true);
+  assert.equal(pub.subgroupLabel,'Size and type');
+  assert.equal(JSON.stringify(pub).includes(external),false);
+  const colours=groupBookingServices(pub.services);
+  assert.deepEqual(colours.map(g=>g.label),['Black','Blue']);
+  const black=groupBookingServices(colours[0].services,'subgroup');
+  assert.deepEqual(black.map(g=>g.label),['Household','Commercial 1100L','Commercial under 360L']);
+  const blue=groupBookingServices(colours[1].services,'subgroup');
+  assert.deepEqual(blue.map(g=>g.label),['Commercial 660L']);
+  assert.deepEqual(groupedServiceOptions(black[0].services,format),[
+    {id:'black-regular',label:'Every 4 weeks (£5.00)'},{id:'black-one',label:'One-off (£15.00)'}
+  ]);
+  assert.deepEqual(groupedServiceOptions(black[1].services,format),[{id:'black-large',label:'One-off (£35.00)'}]);
+  assert.deepEqual(groupedServiceOptions(blue[0].services,format),[{id:'blue-regular',label:'Every 4 weeks (£6.00)'}]);
+});
+test('owner-defined labels and subcategories survive editing and switching layouts',()=>{
+  const s=normaliseSettings({...defaultSettings,bookingLayout:'grouped',groupedSubcategory:true,subgroupLabel:'Category',services:nestedEntries});
+  const drafts=makeServiceDrafts(s.services);
+  assert.equal(drafts[3].subgroup,'Commercial 1100L');
+  const saved=normaliseSettings({...s,bookingLayout:'cards',services:serviceSettingsFromDrafts(drafts)});
+  assert.equal(saved.services[3].subgroup,'Commercial 1100L');
+  assert.equal(saved.groupedSubcategory,true);
+  const restored=normaliseSettings({...saved,bookingLayout:'grouped'});
+  assert.equal(restored.subgroupLabel,'Category');
+  assert.deepEqual(restored.services,s.services);
+  assert.throws(()=>normaliseSettings({...s,services:[{...nestedEntries[0],subgroup:' '}]}),/subcategory/);
+});
+test('posted group, size and price do not override the configured service',()=>{
+  const s=normaliseSettings({...defaultSettings,bookingLayout:'grouped',groupedSubcategory:true,services:nestedEntries});
+  const result=normaliseBooking({customerName:'Test Name',email:'test@example.com',addressLine:'12 Test Road',postcode:'BT20 1AB',serviceId:'black-large',group:'Blue',subgroup:'Household',pricePence:1},s);
+  assert.equal(result.pricePence,3500);
+  assert.equal(result.serviceId,'black-large');
+});
