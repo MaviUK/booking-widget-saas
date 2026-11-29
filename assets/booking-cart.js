@@ -1,9 +1,11 @@
 /**
  * Shared, side-effect-free basket validation and arithmetic.
- * A selection is only a website service ID and an integer quantity.
+ * A selection is a website service ID, quantity and customer-reported emptying date.
  * Descriptions, prices and frequencies always come from the saved catalogue.
  */
 import { savedFrequencySettings, readFrequency, frequencyLabel } from './frequency.js?v=flex-frequency-20261129';
+
+import { ukBookingToday, validateNextEmptyDate } from './booking-date.js?v=empty-date-20261129';
 
 export const MAX_BOOKING_LINES = 20;
 export const MAX_BOOKING_QUANTITY = 100;
@@ -16,7 +18,7 @@ export function bookingQuantity(value) {
   return quantity;
 }
 
-export function buildBookingCart(services, selections) {
+export function buildBookingCart(services, selections, {today = ukBookingToday(), allowMissingDates = false} = {}) {
   if (!Array.isArray(selections) || !selections.length || selections.length > MAX_BOOKING_LINES) {
     throw new Error('Choose between 1 and ' + MAX_BOOKING_LINES + ' booking lines');
   }
@@ -31,6 +33,9 @@ export function buildBookingCart(services, selections) {
     const service = catalogue.get(selection.serviceId);
     if (!service) throw new Error('Choose an available service for every booking line');
     const quantity = bookingQuantity(selection.quantity);
+    // Blank dates may be allowed only for the incomplete browser price preview.
+    const nextEmptyDate = allowMissingDates && (selection.nextEmptyDate === '' || selection.nextEmptyDate == null)
+      ? null : validateNextEmptyDate(selection.nextEmptyDate,today);
     const unitPricePence = service.pricePence;
     if (!Number.isSafeInteger(unitPricePence) || unitPricePence < 0 || unitPricePence > 10000000) {
       throw new Error('A selected service has an invalid price');
@@ -41,13 +46,14 @@ export function buildBookingCart(services, selections) {
     }
     const lineTotalPence = unitPricePence * quantity;
     totalPricePence += lineTotalPence;
-    const existing = grouped.get(service.id);
+    const lineKey = JSON.stringify([service.id,nextEmptyDate]);
+    const existing = grouped.get(lineKey);
     if (existing) {
       existing.quantity += quantity;
       existing.lineTotalPence += lineTotalPence;
     } else {
-      grouped.set(service.id, {
-        serviceId: service.id, name: service.name, quantity, unitPricePence, lineTotalPence,
+      grouped.set(lineKey, {
+        serviceId: service.id, name: service.name, quantity, unitPricePence, lineTotalPence, nextEmptyDate,
         ...savedFrequencySettings(service)
       });
     }

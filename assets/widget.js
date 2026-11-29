@@ -1,7 +1,8 @@
 import { readFrequency, frequencyLabel } from './frequency.js?v=flex-frequency-20261129';
 import { groupBookingServices, groupedServiceOptions, DEFAULT_GROUP_LABEL, DEFAULT_FREQUENCY_LABEL } from './booking-layout.js?v=grouped-layout-20261129';
 
-import { MAX_BOOKING_LINES, MAX_BOOKING_QUANTITY, bookingQuantity, buildBookingCart, frequencySubtotals } from './booking-cart.js?v=multi-bin-20261129';
+import { MAX_BOOKING_LINES, MAX_BOOKING_QUANTITY, bookingQuantity, buildBookingCart, frequencySubtotals } from './booking-cart.js?v=empty-date-20261129';
+import { emptyDateBounds, validateNextEmptyDate, formatEmptyDate } from './booking-date.js?v=empty-date-20261129';
 
 const root = document.getElementById('booking-root');
 const id = new URL(location.href).searchParams.get('id');
@@ -115,7 +116,8 @@ function serviceCards(settings, formatPrice, rowId, quantityField, onChange) {
 }
 function bookingBasket(settings, currency, onValidity) {
   const box = node('section', 'booking-basket');
-  box.append(node('h2', '', 'Choose your services'));
+  box.append(node('h2', '', 'Choose your services'),
+    node('p', 'basket-note', 'Choose the next day each bin will be emptied. For different emptying dates, add separate bins. Your cleaning date is subject to confirmation.'));
   const list = node('div', 'booking-lines');
   const add = node('button', 'basket-add', '+ Add another bin');
   add.type = 'button';
@@ -127,23 +129,32 @@ function bookingBasket(settings, currency, onValidity) {
   let currentCart = null;
 
   function selections() {
-    return rows.map(row => ({ serviceId: row.getServiceId(), quantity: row.quantity.value }));
+    return rows.map(row => ({ serviceId: row.getServiceId(), quantity: row.quantity.value, nextEmptyDate: row.emptyDate.value }));
   }
   function refresh() {
+    const bounds = emptyDateBounds();
+    for (const row of rows) {
+      row.emptyDate.min = bounds.min;
+      row.emptyDate.max = bounds.max;
+    }
     const raw = selections();
     currentCart = null;
     let message = '';
-    try { currentCart = buildBookingCart(settings.services, raw); }
+    try { currentCart = buildBookingCart(settings.services, raw, { today: bounds.min }); }
     catch (error) {
       message = raw.some(item => !item.serviceId) ? 'Choose a service for every bin.' : error.message;
     }
     const completeRows = raw.filter(item => {
       if (!item.serviceId) return false;
-      try { bookingQuantity(item.quantity); return true; } catch { return false; }
+      try {
+        bookingQuantity(item.quantity);
+        if (item.nextEmptyDate) validateNextEmptyDate(item.nextEmptyDate, bounds.min);
+        return true;
+      } catch { return false; }
     });
     let displayCart = currentCart;
     if (!displayCart && completeRows.length) {
-      try { displayCart = buildBookingCart(settings.services, completeRows); } catch {}
+      try { displayCart = buildBookingCart(settings.services, completeRows, { today: bounds.min, allowMissingDates: true }); } catch {}
     }
     summary.replaceChildren(node('h3', '', 'Pricing summary'));
     if (displayCart) {
@@ -153,7 +164,10 @@ function bookingBasket(settings, currency, onValidity) {
         const name = node('div', 'basket-item-name');
         name.append(node('span', '', item.quantity + ' × ' + item.name),
           node('small', '', frequencyLabel(schedule.frequencyType, schedule.frequencyInterval) +
-            ' · ' + formatPrice(item.unitPricePence) + ' each'));
+            ' · ' + formatPrice(item.unitPricePence) + ' each'),
+          node('small', 'basket-empty-date', item.nextEmptyDate
+            ? 'Next emptied: ' + formatEmptyDate(item.nextEmptyDate)
+            : 'Next emptying date not selected'));
         line.append(name, node('strong', '', formatPrice(item.lineTotalPence)));
         summary.append(line);
       }
@@ -208,14 +222,25 @@ function bookingBasket(settings, currency, onValidity) {
     const chooser = ['dropdown', 'grouped'].includes(settings.bookingLayout)
       ? serviceSelectors(settings, formatPrice, quantityField, refresh)
       : serviceCards(settings, formatPrice, rowId, quantityField, refresh);
-    const row = { card, title, remove, quantity, getServiceId: chooser.getServiceId };
+    const emptyDate = node('input');
+    emptyDate.type = 'date';
+    emptyDate.required = true;
+    const bounds = emptyDateBounds();
+    emptyDate.min = bounds.min;
+    emptyDate.max = bounds.max;
+    emptyDate.addEventListener('input', refresh);
+    emptyDate.addEventListener('change', refresh);
+    const dateField = selectField('Next bin emptying date *', emptyDate);
+    dateField.classList.add('bin-empty-date');
+    dateField.append(node('small', 'basket-note', 'Select the next collection date for all bins on this row.'));
+    const row = { card, title, remove, quantity, emptyDate, getServiceId: chooser.getServiceId };
     remove.addEventListener('click', () => {
       if (rows.length <= 1) return;
       rows.splice(rows.indexOf(row), 1);
       card.remove();
       refresh();
     });
-    card.append(header, chooser.box);
+    card.append(header, chooser.box, dateField);
     rows.push(row);
     list.append(card);
     refresh();
@@ -223,7 +248,7 @@ function bookingBasket(settings, currency, onValidity) {
   add.addEventListener('click', addRow);
   box.append(list, add, summary);
   addRow();
-  return { box, selections, valid: () => Boolean(currentCart) };
+  return { box, selections, valid: () => Boolean(currentCart), refresh };
 }
 function render(data) {
   config = data;
@@ -255,7 +280,9 @@ function render(data) {
   submit.disabled = !data.available || !basket.valid();
   form.addEventListener('submit', async (event) => {
     event.preventDefault();
-    if (submitting || !data.available || !basket.valid()) return;
+    if (submitting || !data.available) return;
+    basket.refresh();
+    if (!basket.valid()) return;
     const values = new FormData(form);
     const booking = Object.fromEntries(['customerName','email','phone','postcode','addressLine','notes']
       .filter(key => values.has(key)).map(key => [key, values.get(key)]));
