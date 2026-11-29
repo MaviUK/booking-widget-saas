@@ -1,13 +1,10 @@
 // Pure service-designer model. Squeegee identifiers remain private mappings;
 // generated website option identifiers are independent from the external IDs.
+import { explicitServiceFrequency, frequencySettings, savedFrequencySettings } from './frequency.js?v=flex-frequency-20261129';
 export const MAX_SERVICES = 100;
 const WEBSITE_ID = /^[a-z0-9-]{1,40}$/;
 const SQUEEGEE_ID = /^[a-zA-Z0-9_-]{6,100}$/;
-export const CADENCES = [
-  { value: 'one_off', label: 'One-off' },
-  { value: 'weekly', label: 'Weekly' },
-  { value: 'four_weekly', label: 'Every four weeks' }
-];
+
 
 export function makeServiceDrafts(services) {
   return (Array.isArray(services) ? services : []).map(service => ({
@@ -15,6 +12,7 @@ export function makeServiceDrafts(services) {
     name: service.name,
     price: (service.pricePence / 100).toFixed(2),
     cadence: service.cadence,
+    ...(service.cadence === 'custom' ? { frequencyType: service.frequencyType, frequencyInterval: service.frequencyInterval } : {}),
     squeegeeServiceId: service.squeegeeServiceId || null
   }));
 }
@@ -26,9 +24,11 @@ export function newServiceDraft(id, catalogEntry = null) {
       typeof catalogEntry.description !== 'string' || !catalogEntry.description.trim())) {
     throw new Error('Choose a valid service from Squeegee');
   }
+  const imported = explicitServiceFrequency(catalogEntry?.defaultFrequency);
   return {
     id, name: catalogEntry ? catalogEntry.description.trim().slice(0, 70) : '',
-    price: '', cadence: '', squeegeeServiceId: catalogEntry?.id || null
+    price: '', ...(imported ? frequencySettings(imported.frequencyType, imported.frequencyInterval) : { cadence: '' }),
+    squeegeeServiceId: catalogEntry?.id || null
   };
 }
 
@@ -50,13 +50,13 @@ export function serviceSettingsFromDrafts(drafts) {
         pricePence < 0 || pricePence > 10000000) {
       throw new Error('Enter a valid price in pounds for ' + name);
     }
-    if (!CADENCES.some(c => c.value === draft.cadence)) {
-      throw new Error('Choose a cleaning frequency for ' + name);
-    }
+    let schedule;
+    try { schedule = savedFrequencySettings(draft); }
+    catch (error) { throw new Error(error.message + ' for ' + name); }
     const squeegeeServiceId = draft.squeegeeServiceId || null;
     if (squeegeeServiceId && (typeof squeegeeServiceId !== 'string' || !SQUEEGEE_ID.test(squeegeeServiceId))) {
       throw new Error('Choose a valid Squeegee mapping for ' + name);
     }
-    return { id, name, pricePence, cadence: draft.cadence, squeegeeServiceId };
+    return { id, name, pricePence, ...schedule, squeegeeServiceId };
   });
 }

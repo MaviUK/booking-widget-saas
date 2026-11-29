@@ -33,7 +33,7 @@ The repository is currently public: do not commit passwords, API keys, customer 
 
 ## Form designer
 
-After verifying the Squeegee key, load the business's service catalogue and add the services you want on the website. Existing options retain their independent website IDs and saved mappings. Each imported option requires an explicit price and frequency; the API's service names are not used to guess pricing or cadence. Save to update the embedded form preview. Public booking submission stays disabled until the production connector and subscription are ready.
+After verifying the Squeegee key, load the business's service catalogue and add the services you want on the website. Existing options retain their independent website IDs and saved mappings. Each imported option requires an explicit price and frequency. Existing one-off, weekly and four-weekly options are preserved. Choose one-off or a repeat interval of 1–365 days, weeks or months. A valid explicit frequencyType/frequencyInterval returned by the service endpoint is prefilled; missing or unsupported fields require manual selection. Service names are never used to guess prices or cadence. Account-level predefined frequencies/rounds and live recurring-job API behavior must be verified separately before enabling writes. Save to update the embedded form preview. Public booking submission stays disabled until the production connector and subscription are ready.
 
 ## Supervised job test (beta)
 

@@ -1,6 +1,7 @@
 import { parseAuthRedirect, passwordValidationError, recoveryEndpoint } from './auth-recovery.js';
 import { eligibleSqueegeeJobChoices } from './test-job-choices.js?v=full-catalog-20261129';
-import { MAX_SERVICES, CADENCES, makeServiceDrafts, newServiceDraft, serviceSettingsFromDrafts } from './service-designer.js?v=service-designer-20261129';
+import { MAX_SERVICES, makeServiceDrafts, newServiceDraft, serviceSettingsFromDrafts } from './service-designer.js?v=flex-frequency-20261129';
+import { FREQUENCY_TYPES, MAX_INTERVAL, readFrequency, frequencyLabel } from './frequency.js?v=flex-frequency-20261129';
 const el = (id) => document.getElementById(id);
 let client = null;
 let account = null;
@@ -214,7 +215,8 @@ function renderServiceMappings() {
   const previous = picker.value;
   picker.replaceChildren(option('', catalog.length ? 'Choose a Squeegee service…' : 'Load Squeegee services first'));
   for (const item of catalog) {
-    picker.append(option(item.id, item.description));
+    const suffix = item.defaultFrequency ? ' — ' + frequencyLabel(item.defaultFrequency.frequencyType, item.defaultFrequency.frequencyInterval) : '';
+    picker.append(option(item.id, item.description + suffix));
   }
   if (catalog.some(item => item.id === previous)) picker.value = previous;
   picker.disabled = !catalog.length || serviceDrafts.length >= MAX_SERVICES || catalogueLoading;
@@ -224,7 +226,8 @@ function renderServiceMappings() {
     ? 'Verify your Squeegee API key to import your service list.'
     : catalogueLoading ? 'Loading your Squeegee catalogue…'
     : !loaded ? 'Load your Squeegee catalogue, then add the services you want customers to book.'
-    : catalog.length + ' services retrieved from Squeegee. Add only the ones you want to offer.';
+    : catalog.length + ' services retrieved from Squeegee. ' + catalog.filter(item => item.defaultFrequency).length +
+      ' supplied a usable frequency. Set any missing frequency yourself.';
   el('service-designer-count').textContent = serviceDrafts.length + ' booking option(s) · ' +
     serviceDrafts.filter(row => row.squeegeeServiceId).length + ' mapped to Squeegee';
   container.replaceChildren();
@@ -263,12 +266,52 @@ function renderServiceMappings() {
     const frequency = document.createElement('select');
     frequency.required = true;
     frequency.append(option('', 'Choose frequency…'));
-    for (const entry of CADENCES) frequency.append(option(entry.value, entry.label));
-    frequency.value = draft.cadence;
-    frequency.addEventListener('change', () => { draft.cadence = frequency.value; });
+    for (const entry of FREQUENCY_TYPES) frequency.append(option(entry.value, entry.label));
+    const interval = document.createElement('input');
+    interval.type = 'number'; interval.inputMode = 'numeric';
+    interval.min = '1'; interval.max = String(MAX_INTERVAL); interval.step = '1';
+    interval.placeholder = 'e.g. 4';
+    let configured = null;
+    try { configured = readFrequency(draft); } catch {}
+    // Keep partially entered draft values when another row is added/removed.
+    frequency.value = configured?.frequencyType || (draft.cadence === 'custom' ? draft.frequencyType || '' : '');
+    interval.value = configured?.frequencyInterval ?? (draft.cadence === 'custom' ? draft.frequencyInterval ?? '' : '');
+    const intervalField = labelledField('Repeat every', interval);
+    const frequencyHint = document.createElement('p');
+    frequencyHint.className = 'hint';
+    function updateFrequencyControls() {
+      const recurring = ['days', 'weeks', 'months'].includes(frequency.value);
+      intervalField.hidden = !recurring;
+      interval.disabled = !recurring;
+      interval.required = recurring;
+      if (recurring) {
+        intervalField.firstChild.textContent = 'Repeat every (' + frequency.value + ')';
+      }
+      try {
+        frequencyHint.textContent = frequency.value ? frequencyLabel(frequency.value, recurring ? interval.value : null) : 'Choose a frequency.';
+      } catch {
+        frequencyHint.textContent = 'Enter a whole-number repeat interval.';
+      }
+    }
+    function storeFrequency() {
+      const type = frequency.value;
+      if (type === 'adhoc' || !type) {
+        draft.cadence = type === 'adhoc' ? 'one_off' : '';
+        delete draft.frequencyType;
+        delete draft.frequencyInterval;
+      } else {
+        draft.cadence = 'custom';
+        draft.frequencyType = type;
+        draft.frequencyInterval = interval.value;
+      }
+      updateFrequencyControls();
+    }
+    frequency.addEventListener('change', storeFrequency);
+    interval.addEventListener('input', storeFrequency);
+    updateFrequencyControls();
     const fields = document.createElement('div');
     fields.className = 'service-editor-fields';
-    fields.append(labelledField('Price per clean (£)', price), labelledField('Frequency', frequency));
+    fields.append(labelledField('Price per clean (£)', price), labelledField('Frequency type', frequency), intervalField);
     const mapping = document.createElement('select');
     mapping.append(option('', 'Not mapped'));
     for (const entry of catalog) mapping.append(option(entry.id, entry.description));
@@ -285,7 +328,7 @@ function renderServiceMappings() {
       el('service-designer-count').textContent = serviceDrafts.length + ' booking option(s) · ' +
         serviceDrafts.filter(row => row.squeegeeServiceId).length + ' mapped to Squeegee';
     });
-    card.append(top, labelledField('Customer-facing name', name), fields, labelledField('Squeegee service', mapping));
+    card.append(top, labelledField('Customer-facing name', name), fields, frequencyHint, labelledField('Squeegee service', mapping));
     if (!draft.squeegeeServiceId || (loaded && !catalog.some(entry => entry.id === draft.squeegeeServiceId))) {
       const hint = document.createElement('p');
       hint.className = 'hint';
@@ -585,7 +628,9 @@ el('add-squeegee-service').addEventListener('click', () => {
     addServiceDraft(item);
     el('import-squeegee-service').value = '';
     el('add-squeegee-service').disabled = true;
-    notice('Service added to your draft. Enter its price and frequency, then save form settings.');
+    notice(item.defaultFrequency
+      ? 'Service and its supplied frequency added. Check the frequency, set the price and save form settings.'
+      : 'Service added. No usable frequency was supplied by Squeegee; enter its price and frequency, then save.');
   } catch (error) { notice(error.message, true); }
 });
 el('add-manual-service').addEventListener('click', () => {
@@ -889,8 +934,7 @@ el('booking-dry-run-button').addEventListener('click', async () => {
     if (selectedId !== businessId) return;
     const money = new Intl.NumberFormat('en-GB', { style: 'currency', currency: 'GBP' })
       .format(data.service.pricePence / 100);
-    const frequency = data.service.frequencyType === 'adhoc'
-      ? 'One-off' : 'Every ' + data.service.frequencyInterval + ' week(s)';
+    const frequency = frequencyLabel(data.service.frequencyType, data.service.frequencyInterval);
     const warnings = (data.warnings || [])
       .map(code => dryRunWarnings[code] || 'An additional check is required.');
     const matchLabels = {

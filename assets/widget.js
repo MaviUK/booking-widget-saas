@@ -1,3 +1,5 @@
+import { readFrequency, frequencyLabel } from './frequency.js?v=flex-frequency-20261129';
+
 const root = document.getElementById('booking-root');
 const id = new URL(location.href).searchParams.get('id');
 let config = null;
@@ -56,8 +58,8 @@ function render(data) {
     if (index === 0) radio.checked = true;
     const names = node('span');
     names.append(node('span', 'service-name', service.name));
-    const cadence = { one_off: 'One-time booking', weekly: 'Weekly', four_weekly: 'Every four weeks' };
-    names.append(node('small', '', cadence[service.cadence] || 'Service'));
+    const schedule = readFrequency(service);
+    names.append(node('small', '', frequencyLabel(schedule.frequencyType, schedule.frequencyInterval)));
     choice.append(radio, names, node('strong', '', currency.format(service.pricePence / 100)));
     services.append(choice);
   });
