@@ -1,0 +1,56 @@
+import { db,getUser,getOwnerBusiness,readJSON,response,decrypt } from '../../lib/server.mjs';
+import { productionContext,publicControlStatus } from '../../lib/production-runtime.mjs';
+import { planProductionBooking, UUID } from '../../lib/production-engine.mjs';
+import { getSqueegeeServices } from '../../lib/squeegee.mjs';
+import { productionSqueegee } from '../../lib/production-squeegee.mjs';
+
+export default async req=>{
+  try{
+    const user=await getUser(req);
+    if(!user)return response({error:'Sign in as the business owner.'},401);
+    const body=req.method==='GET'?{businessId:new URL(req.url).searchParams.get('businessId'),action:'status'}:await readJSON(req,24000);
+    const business=await getOwnerBusiness(body?.businessId,user.id);
+    if(!business)return response({error:'Business not found.'},404);
+    const id=business.id;
+    const context=await productionContext(id);
+    if(body.action==='status')return response({controls:publicControlStatus(context)});
+    if(body.action==='set_enabled'){
+      if(typeof body.enabled!=='boolean')return response({error:'Invalid setting.'},400);
+      if(body.enabled&&!context.canActivate)return response({error:'Automatic bookings remain locked until credentials, mappings, subscription and scheduling verification pass.'},422);
+      await db('/production_booking_controls?on_conflict=business_id',{method:'POST',prefer:'resolution=merge-duplicates',
+        body:{business_id:id,automatic_enabled:body.enabled,updated_at:new Date().toISOString()}});
+      return response({controls:publicControlStatus(await productionContext(id))});
+    }
+    if(body.action==='history'){
+      const rows=await db('/booking_requests?business_id=eq.'+id+'&engine_mode=eq.production&select=id,state,customer_state,external_customer_id,failure_code,created_at&order=created_at.desc&limit=30');
+      const results=await Promise.all(rows.map(async row=>({
+        reference:row.id,state:row.state,customerState:row.customer_state,customerId:row.external_customer_id,reason:row.failure_code,createdAt:row.created_at,
+        jobs:await db('/production_booking_jobs?business_id=eq.'+id+'&booking_id=eq.'+row.id+'&select=ordinal,plan,state,external_job_id,failure_code&order=ordinal.asc')
+      })));
+      return response({bookings:results});
+    }
+    if(body.action==='preview'){
+      if(!context.verified||!context.settings)return response({error:'Verify the Squeegee connection first.'},422);
+      const key=await decrypt(context.credential);
+      const catalogue=await getSqueegeeServices(key);
+      let plan;
+      try{plan=await planProductionBooking(body.booking,context.settings,catalogue);}catch{return response({error:'Check the customer details, current service mappings, quantities and emptying dates.'},422);}
+      // Use the same production matching and planning logic, but GET only.
+      // No external record, booking reservation, or customer ID is returned.
+      const api=productionSqueegee(key);
+      const match=await api.match(plan.identity.lookup);
+      let existingOverlap=null;
+      if(match.status==='matched'){
+        try{
+          const current=await api.getCustomer(match.customerId);
+          if(!api.matchesCustomer(current,plan.identity.lookup))throw new Error('customer changed');
+          existingOverlap=api.baseline(current).some(j=>j.services.some(s=>plan.jobs.some(p=>p.serviceId===s)));
+        }catch{return response({simulationOnly:true,approvedToWrite:false,match:'needs_review',reason:'existing_jobs_unverified',jobs:[],controls:publicControlStatus(context)});}
+      }
+      return response({simulationOnly:true,approvedToWrite:false,match:match.status,existingOverlap,
+        jobs:plan.jobs.map(({serviceId,websiteServiceId,jobGroup,...j})=>j),totalPricePence:plan.booking.totalPricePence,controls:publicControlStatus(context)});
+    }
+    return response({error:'Invalid action.'},400);
+  }catch{return response({error:'Production booking checks are temporarily unavailable.'},503);}
+};
+export const config={path:'/api/production-booking',method:['GET','POST'],rateLimit:{action:'rate_limit',aggregateBy:'ip',windowSize:60,windowLimit:12}};
