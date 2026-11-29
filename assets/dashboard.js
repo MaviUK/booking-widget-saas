@@ -1,6 +1,6 @@
 import { parseAuthRedirect, passwordValidationError, recoveryEndpoint } from './auth-recovery.js';
 import { eligibleSqueegeeJobChoices } from './test-job-choices.js?v=full-catalog-20261129';
-import { MAX_SERVICES, makeServiceDrafts, newServiceDraft, serviceSettingsFromDrafts } from './service-designer.js?v=flex-frequency-20261129';
+import { MAX_SERVICES, makeServiceDrafts, newServiceDraft, changeServiceMapping, serviceSettingsFromDrafts } from './service-designer.js?v=mapping-name-20261129';
 import { FREQUENCY_TYPES, MAX_INTERVAL, readFrequency, frequencyLabel } from './frequency.js?v=flex-frequency-20261129';
 const el = (id) => document.getElementById(id);
 let client = null;
@@ -323,21 +323,30 @@ function renderServiceMappings() {
     }
     mapping.value = draft.squeegeeServiceId || '';
     mapping.disabled = !loaded || !catalog.length;
-    mapping.addEventListener('change', () => {
-      draft.squeegeeServiceId = mapping.value || null;
-      el('service-designer-count').textContent = serviceDrafts.length + ' booking option(s) · ' +
-        serviceDrafts.filter(row => row.squeegeeServiceId).length + ' mapped to Squeegee';
-    });
-    card.append(top, labelledField('Customer-facing name', name), fields, frequencyHint, labelledField('Squeegee service', mapping));
-    if (!draft.squeegeeServiceId || (loaded && !catalog.some(entry => entry.id === draft.squeegeeServiceId))) {
-      const hint = document.createElement('p');
-      hint.className = 'hint';
-      hint.textContent = 'An option needs a valid Squeegee mapping before it can be used for automatic bookings.';
-      card.append(hint);
-      mapping.addEventListener('change', () => {
-        hint.hidden = Boolean(draft.squeegeeServiceId && catalog.some(entry => entry.id === draft.squeegeeServiceId));
-      });
+    const mappingHint = document.createElement('p');
+    mappingHint.className = 'hint';
+    function updateMappingHint() {
+      const valid = Boolean(draft.squeegeeServiceId && (!loaded || catalog.some(entry => entry.id === draft.squeegeeServiceId)));
+      mappingHint.textContent = valid
+        ? 'Changing the Squeegee service fills the name below. You can edit that name.'
+        : 'An option needs a valid Squeegee mapping before it can be used for automatic bookings.';
     }
+    updateMappingHint();
+    mapping.addEventListener('change', () => {
+      try {
+        const changed = changeServiceMapping(draft, catalog, mapping.value);
+        Object.assign(draft, changed);
+        name.value = draft.name;
+        el('service-designer-count').textContent = serviceDrafts.length + ' booking option(s) · ' +
+          serviceDrafts.filter(row => row.squeegeeServiceId).length + ' mapped to Squeegee';
+        updateMappingHint();
+      } catch (error) {
+        mapping.value = draft.squeegeeServiceId || '';
+        notice(error.message, true);
+      }
+    });
+    card.append(top, labelledField('Squeegee service', mapping), mappingHint,
+      labelledField('Customer-facing name', name), fields, frequencyHint);
     container.append(card);
   });
 }

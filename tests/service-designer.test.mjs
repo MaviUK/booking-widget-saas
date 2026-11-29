@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { makeServiceDrafts, newServiceDraft, serviceSettingsFromDrafts, MAX_SERVICES } from '../assets/service-designer.js';
+import { makeServiceDrafts, newServiceDraft, changeServiceMapping, serviceSettingsFromDrafts, MAX_SERVICES } from '../assets/service-designer.js';
 import { defaultSettings, normaliseSettings, publicSettings, normaliseBooking } from '../lib/core.mjs';
 const external = '11111111-1111-4111-8111-111111111111';
 const website = 'web-22222222-2222-4222-8222-222222222222';
@@ -52,4 +52,29 @@ test('rejects invalid prices, IDs, duplicate IDs and malformed external mappings
   assert.throws(() => newServiceDraft(external, catalogEntry));
   assert.throws(() => newServiceDraft(website, { id: '../private', description: 'Bad' }));
   assert.throws(() => serviceSettingsFromDrafts([{ ...row, squeegeeServiceId: '../private' }]));
+});
+
+test('changing the mapped service fills the editable name without altering the website ID, price or frequency', () => {
+  const replacement = { id: '33333333-3333-4333-8333-333333333333', description: ' (One Off) Brown ' };
+  const initial = { ...newServiceDraft(website, catalogEntry), name: 'My custom name', price: '7.50',
+    cadence: 'custom', frequencyType: 'weeks', frequencyInterval: 6 };
+  const changed = changeServiceMapping(initial, [catalogEntry, replacement], replacement.id);
+  assert.deepEqual(changed, { ...initial, name: '(One Off) Brown', squeegeeServiceId: replacement.id });
+  assert.equal(initial.name, 'My custom name');
+  changed.name = 'Brown bin cleaning';
+  assert.equal(serviceSettingsFromDrafts([changed])[0].name, 'Brown bin cleaning');
+  assert.deepEqual(changeServiceMapping(changed, [replacement], replacement.id), changed);
+});
+test('catalogue reloads and removing the mapping do not erase a manually edited name', () => {
+  const initial = { ...newServiceDraft(website, catalogEntry), name: 'Custom display name', price: '5', cadence: 'weekly' };
+  const saved = serviceSettingsFromDrafts([initial]);
+  assert.equal(makeServiceDrafts(saved)[0].name, 'Custom display name');
+  assert.deepEqual(changeServiceMapping(initial, [], ''), { ...initial, squeegeeServiceId: null });
+  assert.throws(() => changeServiceMapping(initial, [], external), /valid service/);
+  assert.throws(() => changeServiceMapping(initial, [{ id: '../private', description: 'Invalid' }], '../private'));
+});
+test('a service name copied from the catalogue fits the existing customer-facing name limit', () => {
+  const initial = newServiceDraft(website);
+  const item = { id: external, description: 'A'.repeat(90) };
+  assert.equal(changeServiceMapping(initial, [item], item.id).name.length, 70);
 });
