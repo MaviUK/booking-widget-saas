@@ -27,5 +27,11 @@
 .supervised-test-block h3{font-size:15px;font-weight:800;margin:0}
 .supervised-test-block .check{display:flex;align-items:flex-start;gap:10px;line-height:1.55}
 .supervised-test-block .check input{margin-top:4px;flex-shrink:0}
-.supervised-test-block #test-job-confirmation{font-size:12px}
 #test-job-result{overflow-wrap:anywhere;line-height:1.65}
+
+/* Read-only customer and Squeegee job selectors. Mobile-first, no manual job entry. */
+.customer-picker-block{display:flex;flex-direction:column;gap:13px;padding:16px;margin:2px 0 10px;border:1px solid #d7e7e9;border-radius:12px;background:#f7fafb}
+.customer-picker-block h3{font-size:15px;color:#234d53;margin:0}
+.customer-picker-block select,.supervised-test-block select{min-height:46px;width:100%;max-width:100%;font-size:13px}
+.customer-picker-block label,.supervised-test-block label{min-width:0;overflow-wrap:anywhere}
+#customer-search-info,#test-job-service-hint{line-height:1.6}
