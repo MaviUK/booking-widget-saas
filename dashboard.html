@@ -83,6 +83,17 @@
               <div class="panel-heading"><span class="panel-icon">⌕</span><div><h2>Test customer matching</h2><p>Read-only check for an existing Squeegee customer.</p></div></div>
               <p class="hint">Use a customer record you are authorised to access. This checks an address and contact details without creating or changing anything. No customer details are saved or shown in the result.</p>
               <form id="customer-match-form" class="field-stack match-preview-form">
+                <div class="customer-picker-block">
+                  <h3>Choose an existing Squeegee customer</h3>
+                  <label>Search by name, postcode or address
+                    <input id="customer-search" type="search" maxlength="60" autocomplete="off" placeholder="Search Squeegee customers">
+                  </label>
+                  <button id="search-squeegee-customers" type="button" class="button button-outline">Find customers in Squeegee</button>
+                  <label>Select customer
+                    <select id="customer-picker" disabled><option value="">Search to load customers</option></select>
+                  </label>
+                  <p class="hint" id="customer-search-info">Select a customer to fill the details below automatically. Searching does not change Squeegee.</p>
+                </div>
                 <label>Full customer name<input id="match-name" type="text" maxlength="100" autocomplete="off" required placeholder="Name already in Squeegee"></label>
                 <label>Address including house number<input id="match-address" type="text" maxlength="200" autocomplete="off" required placeholder="12 Example Street"></label>
                 <label>Postcode<input id="match-postcode" type="text" maxlength="24" autocomplete="off" required placeholder="BT20 1AB"></label>
