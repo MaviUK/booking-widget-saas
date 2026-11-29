@@ -1,0 +1,59 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import submit from '../netlify/functions/submit-booking.mjs';
+import production from '../netlify/functions/production-booking.mjs';
+import publicWidget from '../netlify/functions/public-widget.mjs';
+import {productionSqueegee} from '../lib/production-squeegee.mjs';
+
+const id='11111111-1111-4111-8111-111111111111';
+const customerId='22222222-2222-4222-8222-222222222222';
+const serviceId='33333333-3333-4333-8333-333333333333';
+const origin='https://bookingkit.example.invalid';
+const req=(path,body)=>new Request(origin+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+
+test('public booking remains hard disabled even with a syntactically valid request',async()=>{
+ const r=await submit(req('/api/submit-booking',{widgetId:id,clientRef:id,booking:{}}));
+ assert.equal(r.status,403);assert.equal((await r.json()).error,'Bookings are currently unavailable');
+});
+test('production control, history and dry run all reject unsigned visitors',async()=>{
+ for(const action of ['status','history','set_enabled','preview']){
+  const r=await production(req('/api/production-booking',{businessId:id,action,enabled:true}));
+  assert.equal(r.status,401);
+ }
+ const r=await production(new Request(origin+'/api/production-booking?businessId='+id));
+ assert.equal(r.status,401);
+});
+test('public widget rejects malformed identifiers without database access',async()=>{
+ const r=await publicWidget(new Request(origin+'/api/public-widget?id=invalid'));
+ assert.equal(r.status,404);
+});
+const lookup={customerName:'Synthetic Example',addressLine:'12 Example Road',postcode:'BT20 1AB',email:'fake@example.invalid',phone:'07700900123'};
+const customer={_id:customerId,name:lookup.customerName,address:{addressDescription:'12 Example Rd BT20 1AB'},status:'active',email:lookup.email,phoneNumber:lookup.phone,jobs:[]};
+const success=data=>({ok:true,status:200,json:async()=>({success:true,data})});
+test('production matching reads all customer pages and uses private identity callback',async()=>{
+ const calls=[];
+ const adapter=productionSqueegee('fake',{request:async(url,options)=>{
+  calls.push({url,method:options.method});
+  assert.equal(options.method,'GET');
+  return success({customers:[customer],hasMore:false,page:1});
+ }});
+ assert.deepEqual(await adapter.match(lookup),{status:'matched',customerId});
+ assert.equal(calls.length,1);
+});
+test('production matching does not accept conflicting customer details',async()=>{
+ const adapter=productionSqueegee('fake',{request:async()=>success({customers:[{...customer,email:'other@example.invalid'}],hasMore:false,page:1})});
+ assert.equal((await adapter.match(lookup)).status,'needs_review');
+});
+test('production adapter does not equate successful job POST with verified scheduling',async()=>{
+ const calls=[];
+ const jobId='44444444-4444-4444-8444-444444444444';
+ const job={serviceId,pricePence:500,jobGroup:null,firstCleaningDate:'2026-12-01'};
+ const adapter=productionSqueegee('fake',{mayWrite:async()=>true,request:async(url,options)=>{
+  calls.push(options.method);
+  if(options.method==='POST'){assert.ok(url.endsWith('/'+customerId+'/jobs'));return success(undefined);}
+  return success({...customer,jobs:[{_id:jobId,services:[serviceId],price:5}]});
+ }});
+ const write=await adapter.createJob(customerId,{services:[serviceId],price:5});
+ assert.deepEqual(await adapter.verifyJob(customerId,job,[],write),{jobId,scheduleVerified:false});
+ assert.deepEqual(calls,['POST','GET']);
+});
