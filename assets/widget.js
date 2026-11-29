@@ -1,6 +1,8 @@
 import { readFrequency, frequencyLabel } from './frequency.js?v=flex-frequency-20261129';
 import { groupBookingServices, groupedServiceOptions, DEFAULT_GROUP_LABEL, DEFAULT_FREQUENCY_LABEL } from './booking-layout.js?v=grouped-layout-20261129';
 
+import { MAX_BOOKING_LINES, MAX_BOOKING_QUANTITY, bookingQuantity, buildBookingCart, frequencySubtotals } from './booking-cart.js?v=multi-bin-20261129';
+
 const root = document.getElementById('booking-root');
 const id = new URL(location.href).searchParams.get('id');
 let config = null;
@@ -50,20 +52,10 @@ function selectField(title, select) {
   label.append(node('span', '', title), select);
   return label;
 }
-function serviceSelectors(settings, currency) {
+function serviceSelectors(settings, formatPrice, quantityField, onChange) {
   const box = node('div', 'service-dropdowns');
-  const formatPrice = pence => currency.format(pence / 100);
   const choice = node('select');
-  choice.name = 'serviceId';
   choice.required = true;
-  const pricing = node('div', 'selection-price');
-  pricing.setAttribute('aria-live', 'polite');
-  function updatePrice() {
-    const selected = settings.services.find(service => service.id === choice.value);
-    pricing.replaceChildren(node('span', '', selected ? 'Price per clean' : 'Select a service to see pricing'));
-    if (selected) pricing.append(node('strong', '', formatPrice(selected.pricePence)));
-    postHeight();
-  }
   if (settings.bookingLayout === 'grouped') {
     const groups = groupBookingServices(settings.services);
     const group = node('select');
@@ -79,11 +71,12 @@ function serviceSelectors(settings, currency) {
         }
       }
       choice.disabled = !selected;
-      updatePrice();
+      onChange();
     }
     group.addEventListener('change', updateChoices);
-    box.append(selectField(settings.groupLabel || DEFAULT_GROUP_LABEL, group),
-      selectField(settings.frequencyLabelText || DEFAULT_FREQUENCY_LABEL, choice));
+    const top = node('div', 'bin-select-top');
+    top.append(selectField(settings.groupLabel || DEFAULT_GROUP_LABEL, group), quantityField);
+    box.append(top, selectField(settings.frequencyLabelText || DEFAULT_FREQUENCY_LABEL, choice));
     updateChoices();
   } else {
     choice.append(selectOption('', 'Select a service'));
@@ -93,12 +86,144 @@ function serviceSelectors(settings, currency) {
         frequencyLabel(schedule.frequencyType, schedule.frequencyInterval) +
         ' (' + formatPrice(service.pricePence) + ')'));
     }
+    const top = node('div', 'bin-select-top');
+    top.append(selectField('Service', choice), quantityField);
+    box.append(top);
   }
-  if (settings.bookingLayout !== 'grouped') box.append(selectField('Service', choice));
-  choice.addEventListener('change', updatePrice);
-  box.append(pricing);
-  updatePrice();
-  return box;
+  choice.addEventListener('change', onChange);
+  return { box, getServiceId: () => choice.value };
+}
+function serviceCards(settings, formatPrice, rowId, quantityField, onChange) {
+  const box = node('div', 'service-list bin-card-list');
+  for (const service of settings.services) {
+    const choice = node('label', 'service-choice');
+    const radio = node('input');
+    radio.type = 'radio';
+    radio.name = 'service-choice-' + rowId;
+    radio.value = service.id;
+    radio.required = true;
+    radio.addEventListener('change', onChange);
+    const names = node('span');
+    names.append(node('span', 'service-name', service.name));
+    const schedule = readFrequency(service);
+    names.append(node('small', '', frequencyLabel(schedule.frequencyType, schedule.frequencyInterval)));
+    choice.append(radio, names, node('strong', '', formatPrice(service.pricePence)));
+    box.append(choice);
+  }
+  box.append(quantityField);
+  return { box, getServiceId: () => box.querySelector('input[type="radio"]:checked')?.value || '' };
+}
+function bookingBasket(settings, currency, onValidity) {
+  const box = node('section', 'booking-basket');
+  box.append(node('h2', '', 'Choose your services'));
+  const list = node('div', 'booking-lines');
+  const add = node('button', 'basket-add', '+ Add another bin');
+  add.type = 'button';
+  const summary = node('section', 'basket-summary');
+  summary.setAttribute('aria-live', 'polite');
+  const formatPrice = pence => currency.format(pence / 100);
+  const rows = [];
+  let nextId = 0;
+  let currentCart = null;
+
+  function selections() {
+    return rows.map(row => ({ serviceId: row.getServiceId(), quantity: row.quantity.value }));
+  }
+  function refresh() {
+    const raw = selections();
+    currentCart = null;
+    let message = '';
+    try { currentCart = buildBookingCart(settings.services, raw); }
+    catch (error) {
+      message = raw.some(item => !item.serviceId) ? 'Choose a service for every bin.' : error.message;
+    }
+    const completeRows = raw.filter(item => {
+      if (!item.serviceId) return false;
+      try { bookingQuantity(item.quantity); return true; } catch { return false; }
+    });
+    let displayCart = currentCart;
+    if (!displayCart && completeRows.length) {
+      try { displayCart = buildBookingCart(settings.services, completeRows); } catch {}
+    }
+    summary.replaceChildren(node('h3', '', 'Pricing summary'));
+    if (displayCart) {
+      for (const item of displayCart.items) {
+        const schedule = readFrequency(item);
+        const line = node('div', 'basket-summary-line');
+        const name = node('div', 'basket-item-name');
+        name.append(node('span', '', item.quantity + ' × ' + item.name),
+          node('small', '', frequencyLabel(schedule.frequencyType, schedule.frequencyInterval) +
+            ' · ' + formatPrice(item.unitPricePence) + ' each'));
+        line.append(name, node('strong', '', formatPrice(item.lineTotalPence)));
+        summary.append(line);
+      }
+      const groups = frequencySubtotals(displayCart.items);
+      if (groups.length > 1) {
+        const subtotals = node('div', 'basket-subtotals');
+        for (const group of groups) {
+          const line = node('div', 'basket-summary-line');
+          line.append(node('span', '', group.label), node('strong', '', formatPrice(group.totalPricePence)));
+          subtotals.append(line);
+        }
+        summary.append(subtotals);
+      }
+      const total = node('div', 'basket-total');
+      total.append(node('span', '', (currentCart ? 'Selected cleans' : 'Selected so far') +
+        ' (' + displayCart.totalQuantity + ' ' + (displayCart.totalQuantity === 1 ? 'bin' : 'bins') + ')'),
+        node('strong', '', formatPrice(displayCart.totalPricePence)));
+      summary.append(total);
+      if (groups.length > 1) summary.append(node('p', 'basket-note', 'Total for one clean of each selected bin. Different cleaning schedules are charged separately as applicable.'));
+    }
+    if (!currentCart) summary.append(node('p', 'basket-note', message || 'Select a bin to see pricing.'));
+    add.disabled = rows.length >= MAX_BOOKING_LINES ||
+      (currentCart !== null && currentCart.totalQuantity >= MAX_BOOKING_QUANTITY);
+    rows.forEach((row, index) => {
+      row.title.textContent = 'Bin ' + (index + 1);
+      row.remove.hidden = rows.length === 1;
+      row.remove.setAttribute('aria-label', 'Remove bin ' + (index + 1));
+    });
+    onValidity(Boolean(currentCart));
+    postHeight();
+  }
+
+  function addRow() {
+    if (rows.length >= MAX_BOOKING_LINES) return;
+    const rowId = ++nextId;
+    const card = node('div', 'booking-line');
+    const header = node('div', 'booking-line-heading');
+    const title = node('strong', '', 'Bin ' + (rows.length + 1));
+    const remove = node('button', 'basket-remove', 'Remove');
+    remove.type = 'button';
+    header.append(title, remove);
+    const quantity = node('input');
+    quantity.type = 'number';
+    quantity.inputMode = 'numeric';
+    quantity.min = '1';
+    quantity.max = String(MAX_BOOKING_QUANTITY);
+    quantity.step = '1';
+    quantity.value = '1';
+    quantity.required = true;
+    quantity.addEventListener('input', refresh);
+    const quantityField = selectField('Quantity', quantity);
+    const chooser = ['dropdown', 'grouped'].includes(settings.bookingLayout)
+      ? serviceSelectors(settings, formatPrice, quantityField, refresh)
+      : serviceCards(settings, formatPrice, rowId, quantityField, refresh);
+    const row = { card, title, remove, quantity, getServiceId: chooser.getServiceId };
+    remove.addEventListener('click', () => {
+      if (rows.length <= 1) return;
+      rows.splice(rows.indexOf(row), 1);
+      card.remove();
+      refresh();
+    });
+    card.append(header, chooser.box);
+    rows.push(row);
+    list.append(card);
+    refresh();
+  }
+  add.addEventListener('click', addRow);
+  box.append(list, add, summary);
+  addRow();
+  return { box, selections, valid: () => Boolean(currentCart) };
 }
 function render(data) {
   config = data;
@@ -110,22 +235,12 @@ function render(data) {
   wrap.append(node('h1', '', settings.heading));
   wrap.append(node('p', '', settings.description || 'Request your booking below.'));
   const form = node('form');
-  const services = node('div', 'service-list');
   const currency = new Intl.NumberFormat('en-GB', { style: 'currency', currency: settings.currency || 'GBP' });
-  const useDropdowns = ['dropdown', 'grouped'].includes(settings.bookingLayout);
-  if (!useDropdowns) settings.services.forEach((service, index) => {
-    const choice = node('label', 'service-choice');
-    const radio = node('input');
-    radio.type = 'radio'; radio.name = 'serviceId'; radio.value = service.id; radio.required = true;
-    if (index === 0) radio.checked = true;
-    const names = node('span');
-    names.append(node('span', 'service-name', service.name));
-    const schedule = readFrequency(service);
-    names.append(node('small', '', frequencyLabel(schedule.frequencyType, schedule.frequencyInterval)));
-    choice.append(radio, names, node('strong', '', currency.format(service.pricePence / 100)));
-    services.append(choice);
+  const submit = node('button', '', 'Request booking →');
+  submit.type = 'submit';
+  const basket = bookingBasket(settings, currency, valid => {
+    submit.disabled = !data.available || submitting || !valid;
   });
-  if (!useDropdowns) form.append(services);
   const details = node('div', 'details');
   details.append(
     field('customerName', 'Full name *', 'text', true),
@@ -136,16 +251,15 @@ function render(data) {
   );
   if (settings.notesEnabled) details.append(field('notes', 'Additional notes', null, false, true));
   form.append(details);
-  if (useDropdowns) form.append(serviceSelectors(settings, currency));
-  const submit = node('button', '', 'Request booking →');
-  submit.type = 'submit';
-  submit.disabled = !data.available;
-  form.append(submit);
+  form.append(basket.box, submit);
+  submit.disabled = !data.available || !basket.valid();
   form.addEventListener('submit', async (event) => {
     event.preventDefault();
-    if (submitting || !data.available) return;
+    if (submitting || !data.available || !basket.valid()) return;
     const values = new FormData(form);
-    const booking = Object.fromEntries(values.entries());
+    const booking = Object.fromEntries(['customerName','email','phone','postcode','addressLine','notes']
+      .filter(key => values.has(key)).map(key => [key, values.get(key)]));
+    booking.items = basket.selections();
     submitting = true;
     submit.disabled = true;
     submit.textContent = 'Submitting…';
@@ -159,7 +273,7 @@ function render(data) {
       form.replaceChildren(node('h2', '', 'Booking confirmed'));
       status('Your booking reference: ' + result.reference);
     } catch (error) { status(error.message, true); }
-    finally { submitting = false; submit.textContent = 'Request booking →'; submit.disabled = !data.available; }
+    finally { submitting = false; submit.textContent = 'Request booking →'; submit.disabled = !data.available || !basket.valid(); }
   });
   wrap.append(form);
   wrap.append(node('div', 'powered', 'Powered by BookingKit'));

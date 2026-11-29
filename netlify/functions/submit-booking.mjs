@@ -1,4 +1,4 @@
-import { normaliseBooking } from '../../lib/core.mjs';
+import { normaliseBookingRequest } from '../../lib/core.mjs';
 import { db, decrypt, errorResponse, getPublicBusiness, readJSON, response } from '../../lib/server.mjs';
 import { connectorReady, createBookingInSqueegee } from '../../lib/squeegee.mjs';
 
@@ -14,7 +14,7 @@ export default async (req) => {
     if (!tenant.entitlement || !connectorReady) return response({ error: 'Bookings are currently unavailable' }, 403);
     if (!tenant.connected) return response({ error: 'Bookings are currently unavailable' }, 503);
     let booking;
-    try { booking = normaliseBooking(body.booking, tenant.settings); }
+    try { booking = normaliseBookingRequest(body.booking, tenant.settings); }
     catch (error) { return response({ error: error.message }, 400); }
     const businessId = tenant.business.id;
     const previous = await db('/booking_requests?business_id=eq.' + businessId + '&client_ref=eq.' + body.clientRef +

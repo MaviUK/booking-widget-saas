@@ -8,3 +8,17 @@
 .widget-select-field select:disabled{opacity:.6;background:#f5f8f9}
 .selection-price{display:flex;align-items:center;justify-content:space-between;gap:10px;border:1px solid #dce8eb;border-radius:8px;background:#f5f9f9;color:#3c5660;font-size:13px;padding:13px 14px}
 .selection-price strong{font-size:16px;color:#19303a}
+
+/* Multi-bin booking: independent service rows, quantities and price summary. */
+.booking-basket{margin-top:22px;display:grid;gap:13px}.booking-basket h2{font-size:16px;margin:0 0 2px}.booking-lines{display:grid;gap:12px}
+.booking-line{border:1px solid #dce8eb;padding:14px;border-radius:11px;min-width:0}.booking-line-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:13px}
+.booking-line .service-dropdowns,.booking-line .bin-card-list{margin:13px 0 0}.bin-select-top{display:grid;grid-template-columns:minmax(0,1fr) 78px;gap:10px;align-items:start}
+.bin-select-top input{min-height:46px;font-size:14px}.bin-card-list>.widget-select-field{max-width:120px}
+.booking-basket .basket-remove,.booking-basket .basket-add{width:auto;margin:0;background:transparent;box-shadow:none;font-size:13px;padding:8px 0}
+.booking-basket .basket-remove{color:#9a4a37}.booking-basket .basket-remove[hidden]{display:none}
+.booking-basket .basket-add{color:#087e70;justify-self:start}.booking-basket .basket-add:disabled{opacity:.5;cursor:not-allowed}
+.basket-summary{border:1px solid #dce8eb;background:#f5f9f9;border-radius:10px;padding:14px;display:grid;gap:11px}
+.basket-summary h3{margin:0;font-size:15px}.basket-summary-line,.basket-total{display:flex;justify-content:space-between;align-items:center;gap:12px;font-size:13px}
+.basket-summary-line>strong,.basket-total>strong{white-space:nowrap}.basket-item-name{min-width:0;overflow-wrap:anywhere}.basket-item-name small{display:block;font-size:11px;color:#64818a;margin-top:4px}
+.basket-subtotals{border-top:1px solid #dce8eb;padding-top:10px;display:grid;gap:6px}.basket-total{border-top:1px solid #dce8eb;padding-top:11px;font-weight:750}.basket-total strong{font-size:17px}
+.basket-note{margin:0;font-size:12px;color:#56747b}
