@@ -1,4 +1,5 @@
 import { parseAuthRedirect, passwordValidationError, recoveryEndpoint } from './auth-recovery.js';
+import { eligibleSqueegeeJobChoices } from './test-job-choices.js';
 const el = (id) => document.getElementById(id);
 let client = null;
 let account = null;
@@ -7,6 +8,10 @@ let selectedId = null;
 let creating = false;
 let recoveryMode = false;
 let serviceCatalog = [];
+let testJobCatalog = [];
+let testJobCatalogBusinessId = null;
+let testJobAlreadyReserved = false;
+
 let catalogBusinessId = null;
 let mappingSelections = new Map();
 
@@ -123,6 +128,53 @@ async function refresh() {
   render();
 }
 function formatMoney(p) { return (p / 100).toFixed(2); }
+
+function updateTestJobButton() {
+  const b = selected();
+  const chosen = el('test-job-service').value;
+  const choices = eligibleSqueegeeJobChoices(b?.settings, testJobCatalog);
+  const permitted = Boolean(
+    b?.connected && b?.verificationStatus === 'verified' &&
+    !testJobAlreadyReserved &&
+    testJobCatalogBusinessId === selectedId &&
+    choices.some(option => option.id === chosen) &&
+    el('test-job-ack').checked
+  );
+  el('send-test-job').disabled = !permitted;
+}
+function renderTestJobChoices() {
+  const b = selected();
+  const picker = el('test-job-service');
+  const prior = picker.value;
+  const choices = testJobCatalogBusinessId === selectedId
+    ? eligibleSqueegeeJobChoices(b?.settings, testJobCatalog) : [];
+  picker.replaceChildren();
+  const blank = document.createElement('option');
+  blank.value = '';
+  blank.textContent = testJobCatalogBusinessId !== selectedId
+    ? 'Load Squeegee job types first'
+    : choices.length ? 'Select a job type…' : 'No mapped one-off Squeegee services';
+  picker.append(blank);
+  for (const item of choices) {
+    const option = document.createElement('option');
+    option.value = item.id;
+    option.textContent = item.label;
+    picker.append(option);
+  }
+  picker.disabled = choices.length === 0;
+  if (choices.some(x => x.id === prior)) picker.value = prior;
+  const verified = Boolean(b?.connected && b?.verificationStatus === 'verified');
+  el('load-test-job-options').disabled = !verified || testJobAlreadyReserved;
+  el('test-job-service-hint').textContent = !verified
+    ? 'Verify your Squeegee API key first.'
+    : testJobCatalogBusinessId !== selectedId
+      ? 'Load services from Squeegee. You will choose the job type from a dropdown, not type it.'
+      : choices.length
+        ? 'Choose the Squeegee job type above. Existing jobs on the customer are checked automatically before this £0 test.'
+        : 'No eligible one-off services. Map a one-off website service to a Squeegee service in Form designer first.';
+  updateTestJobButton();
+}
+
 function parseServiceLines() {
   const lines = el('form-services').value.trim().split('\n').filter(Boolean);
   if (lines.length < 1 || lines.length > 20) throw new Error('Enter between 1 and 20 services');
@@ -233,7 +285,8 @@ function render() {
   const matchReady = b.connected && b.verificationStatus === 'verified';
   el('match-preview-button').disabled = !matchReady;
   el('booking-dry-run-button').disabled = !matchReady;
-  el('send-test-job').disabled = !matchReady;
+  if (!matchReady) testJobCatalogBusinessId = null;
+  renderTestJobChoices();
   if (matchReady) void loadSupervisedTestStatus().catch(() => {});
 
   el('match-availability').textContent = matchReady
@@ -282,6 +335,9 @@ async function execute(payload, successText) {
   if (payload.action === 'connect_squeegee' || payload.action === 'disconnect_squeegee') {
     serviceCatalog = [];
     catalogBusinessId = null;
+    testJobCatalog = [];
+    testJobCatalogBusinessId = null;
+    testJobAlreadyReserved = false;
   }
   render();
   notice(successText);
@@ -406,6 +462,9 @@ el('business-picker').addEventListener('change', () => {
   selectedId = el('business-picker').value;
   serviceCatalog = [];
   catalogBusinessId = null;
+  testJobCatalog = [];
+  testJobCatalogBusinessId = null;
+  testJobAlreadyReserved = false;
   el('customer-match-form').reset();
   el('customer-match-result').hidden = true;
   el('booking-dry-run-result').hidden = true;
@@ -588,18 +647,46 @@ async function loadSupervisedTestStatus() {
   const data = await r.json();
   if (selectedId !== b.id) return;
   const statusBox = el('test-job-result');
+  testJobAlreadyReserved = Boolean(data.test);
   if (data.test) {
     statusBox.hidden = false;
     statusBox.classList.toggle('error', data.test.status !== 'verified');
     statusBox.textContent = data.test.status === 'verified'
       ? 'The £0 unscheduled test job was verified in Squeegee. Do not schedule or invoice it. No further test can be sent for this business.'
       : 'A previous test is ' + data.test.status + '. Inspect Squeegee before taking further action. No automatic retry is allowed.';
-    el('send-test-job').disabled = true;
   } else {
     statusBox.hidden = true;
-    el('send-test-job').disabled = !(b.connected && b.verificationStatus === 'verified');
   }
+  renderTestJobChoices();
 }
+
+el('load-test-job-options').addEventListener('click', async () => {
+  const button = el('load-test-job-options');
+  const businessId = selectedId;
+  if (!businessId) return;
+  button.disabled = true;
+  button.textContent = 'Loading Squeegee services…';
+  try {
+    const result = await admin('POST', {
+      action: 'list_squeegee_services', businessId
+    });
+    if (selectedId !== businessId) return;
+    testJobCatalog = result.services || [];
+    testJobCatalogBusinessId = businessId;
+    renderTestJobChoices();
+    const choices = eligibleSqueegeeJobChoices(selected()?.settings, testJobCatalog);
+    notice(choices.length
+      ? 'Loaded ' + choices.length + ' mapped job type(s) from Squeegee. Select one in the dropdown below.'
+      : 'Squeegee is connected, but none of its services are currently mapped to a one-off website service.');
+  } catch (error) {
+    notice(error.message, true);
+  } finally {
+    button.textContent = 'Load job types from Squeegee (read only)';
+    renderTestJobChoices();
+  }
+});
+el('test-job-service').addEventListener('change', updateTestJobButton);
+el('test-job-ack').addEventListener('change', updateTestJobButton);
 
 el('send-test-job').addEventListener('click', async () => {
   const button = el('send-test-job');
@@ -607,20 +694,20 @@ el('send-test-job').addEventListener('click', async () => {
   const box = el('test-job-result');
   box.hidden = false;
   box.classList.remove('error');
-  if (!el('test-job-ack').checked ||
-      el('test-job-confirmation').value.trim() !== 'CREATE UNSCHEDULED TEST JOB') {
+  const choice = el('test-job-service').value;
+  const choices = eligibleSqueegeeJobChoices(selected()?.settings, testJobCatalog);
+  if (!el('test-job-ack').checked || !choice ||
+      testJobCatalogBusinessId !== selectedId ||
+      !choices.some(entry => entry.id === choice)) {
     box.classList.add('error');
-    box.textContent = 'Tick the acknowledgement and type the exact confirmation phrase.';
+    box.textContent = 'Select a mapped job from the Squeegee list and tick the acknowledgement. You do not need to type a job name.';
     return;
   }
-  if (!el('match-service').value || !el('dry-run-date').value) {
-    box.classList.add('error');
-    box.textContent = 'Choose a mapped one-off service and a proposed date above. No date will be sent to Squeegee.';
-    return;
-  }
-  // Confirm at click time: browser confirmations are only UX; the server
-  // independently enforces auth, zero-price, no schedule and single attempt.
-  if (!confirm('This will create ONE REAL UNSCHEDULED £0 Squeegee test job on the existing customer. It could trigger Squeegee notifications. Proceed?')) return;
+  const selectedJob = choices.find(entry => entry.id === choice);
+  // Browser confirmation is UX only. The server independently checks user
+  // ownership, the saved service mapping, zero price and a one-time claim.
+  if (!confirm('Create ONE REAL £0 UNSCHEDULED test job for: ' + selectedJob.label +
+      '\nThis could trigger Squeegee notifications. Continue?')) return;
   const businessId = selectedId;
   button.disabled = true;
   button.textContent = 'Sending one test…';
@@ -633,13 +720,13 @@ el('send-test-job').addEventListener('click', async () => {
       postcode: el('match-postcode').value.trim(),
       email: el('match-email').value.trim(),
       phone: el('match-phone').value.trim(),
-      serviceId: el('match-service').value
+      serviceId: choice
     };
     const result = await fetch('/api/supervised-test-job', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
       body: JSON.stringify({
-        businessId, booking, proposedDate: el('dry-run-date').value,
+        businessId, booking,
         confirmation: 'CREATE UNSCHEDULED TEST JOB', acknowledged: true
       })
     });
@@ -659,7 +746,7 @@ el('send-test-job').addEventListener('click', async () => {
     box.textContent = (error.message || 'Unknown response') +
       ' If a test may have been sent, check Squeegee before trying anything else.';
   } finally {
-    button.textContent = 'Send one £0 unscheduled test job';
+    button.textContent = 'Create selected £0 test job';
     button.disabled = true;
     // Explicitly query the permanent claim after any response. Never
     // automatically resubmit this POST.
