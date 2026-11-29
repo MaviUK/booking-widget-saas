@@ -1,6 +1,7 @@
 import { parseAuthRedirect, passwordValidationError, recoveryEndpoint } from './auth-recovery.js';
 import { eligibleSqueegeeJobChoices } from './test-job-choices.js?v=full-catalog-20261129';
-import { MAX_SERVICES, makeServiceDrafts, newServiceDraft, changeServiceMapping, serviceSettingsFromDrafts } from './service-designer.js?v=mapping-name-20261129';
+import { MAX_SERVICES, makeServiceDrafts, newServiceDraft, changeServiceMapping, serviceSettingsFromDrafts } from './service-designer.js?v=grouped-layout-20261129';
+import { bookingLayoutSettings, cleanGroup, DEFAULT_GROUP_LABEL, DEFAULT_FREQUENCY_LABEL, MAX_GROUP_LENGTH } from './booking-layout.js?v=grouped-layout-20261129';
 import { FREQUENCY_TYPES, MAX_INTERVAL, readFrequency, frequencyLabel } from './frequency.js?v=flex-frequency-20261129';
 const el = (id) => document.getElementById(id);
 let client = null;
@@ -203,7 +204,32 @@ function labelledField(title, control) {
   label.append(control);
   return label;
 }
+function refreshGroupSuggestions() {
+  const list = el('booking-group-suggestions');
+  const seen = new Set();
+  list.replaceChildren();
+  for (const draft of serviceDrafts) {
+    const group = cleanGroup(draft.group);
+    if (group && !seen.has(group.toLowerCase())) {
+      seen.add(group.toLowerCase());
+      list.append(option(group, group));
+    }
+  }
+}
+function refreshLayoutControls() {
+  const layout = el('form-booking-layout').value;
+  const grouped = layout === 'grouped';
+  el('form-group-label-fields').hidden = !grouped;
+  el('form-layout-hint').textContent = layout === 'grouped'
+    ? 'Two dropdowns: choose the group (such as bin colour), then an available cleaning frequency and price.'
+    : layout === 'dropdown'
+      ? 'One compact dropdown lists each customer-facing service, frequency and price.'
+      : 'Each booking option appears as its own selectable card, with frequency and price.';
+  renderServiceMappings();
+}
 function renderServiceMappings() {
+  const grouped = el('form-booking-layout').value === 'grouped';
+  refreshGroupSuggestions();
   const container = el('squeegee-mapping-list');
   const current = selected();
   const verified = Boolean(current?.connected && current?.verificationStatus === 'verified');
@@ -346,7 +372,21 @@ function renderServiceMappings() {
       }
     });
     card.append(top, labelledField('Squeegee service', mapping), mappingHint,
-      labelledField('Customer-facing name', name), fields, frequencyHint);
+      labelledField('Customer-facing name', name));
+    if (grouped) {
+      const group = document.createElement('input');
+      group.type = 'text';
+      group.maxLength = MAX_GROUP_LENGTH;
+      group.required = true;
+      group.placeholder = 'e.g. Black';
+      group.setAttribute('list', 'booking-group-suggestions');
+      group.value = draft.group || '';
+      group.addEventListener('input', () => { draft.group = group.value; });
+      group.addEventListener('change', refreshGroupSuggestions);
+      const label = cleanGroup(el('form-group-label').value) || DEFAULT_GROUP_LABEL;
+      card.append(labelledField(label + ' (group)', group));
+    }
+    card.append(fields, frequencyHint);
     container.append(card);
   });
 }
@@ -431,10 +471,13 @@ function render() {
   el('form-email-required').value = String(s.emailRequired !== false);
   el('form-phone-required').checked = s.phoneRequired === true;
   el('form-notes-enabled').checked = s.notesEnabled !== false;
+  el('form-booking-layout').value = ['cards', 'dropdown', 'grouped'].includes(s.bookingLayout) ? s.bookingLayout : 'cards';
+  el('form-group-label').value = s.groupLabel || DEFAULT_GROUP_LABEL;
+  el('form-frequency-label').value = s.frequencyLabelText || DEFAULT_FREQUENCY_LABEL;
   serviceDrafts = makeServiceDrafts(s.services);
   el('form-domains').value = (s.allowedOrigins || []).join('\n');
   if (catalogBusinessId !== selectedId) serviceCatalog = [];
-  renderServiceMappings();
+  refreshLayoutControls();
   const snippet = '<script async src="' + window.location.origin + '/embed.js" data-widget-id="' + b.public_id + '"></script>';
   el('embed-code').textContent = snippet;
   el('preview-frame').src = '/api/widget-frame?id=' + encodeURIComponent(b.public_id);
@@ -608,7 +651,13 @@ el('settings-form').addEventListener('submit', async (event) => {
   event.preventDefault(); const button = event.submitter; button.disabled = true;
   try {
     const services = serviceSettingsFromDrafts(serviceDrafts);
+    const layoutSettings = bookingLayoutSettings({
+      bookingLayout: el('form-booking-layout').value,
+      groupLabel: el('form-group-label').value,
+      frequencyLabelText: el('form-frequency-label').value
+    }, services);
     const settings = {
+      ...layoutSettings,
       heading: el('form-heading').value, description: el('form-description').value,
       accent: el('form-accent').value,
       emailRequired: el('form-email-required').value === 'true',
@@ -621,6 +670,8 @@ el('settings-form').addEventListener('submit', async (event) => {
   } catch (error) { notice(error.message, true); }
   finally { button.disabled = false; }
 });
+el('form-booking-layout').addEventListener('change', refreshLayoutControls);
+el('form-group-label').addEventListener('change', refreshLayoutControls);
 el('import-squeegee-service').addEventListener('change', () => {
   el('add-squeegee-service').disabled = !el('import-squeegee-service').value ||
     catalogBusinessId !== selectedId || catalogueLoading || serviceDrafts.length >= MAX_SERVICES;

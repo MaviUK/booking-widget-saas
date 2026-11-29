@@ -1,4 +1,5 @@
 import { readFrequency, frequencyLabel } from './frequency.js?v=flex-frequency-20261129';
+import { groupBookingServices, groupedServiceOptions, DEFAULT_GROUP_LABEL, DEFAULT_FREQUENCY_LABEL } from './booking-layout.js?v=grouped-layout-20261129';
 
 const root = document.getElementById('booking-root');
 const id = new URL(location.href).searchParams.get('id');
@@ -39,6 +40,66 @@ function field(name, title, type, required, full) {
   label.append(input);
   return label;
 }
+function selectOption(value, label) {
+  const option = node('option', '', label);
+  option.value = value;
+  return option;
+}
+function selectField(title, select) {
+  const label = node('label', 'widget-select-field');
+  label.append(node('span', '', title), select);
+  return label;
+}
+function serviceSelectors(settings, currency) {
+  const box = node('div', 'service-dropdowns');
+  const formatPrice = pence => currency.format(pence / 100);
+  const choice = node('select');
+  choice.name = 'serviceId';
+  choice.required = true;
+  const pricing = node('div', 'selection-price');
+  pricing.setAttribute('aria-live', 'polite');
+  function updatePrice() {
+    const selected = settings.services.find(service => service.id === choice.value);
+    pricing.replaceChildren(node('span', '', selected ? 'Price per clean' : 'Select a service to see pricing'));
+    if (selected) pricing.append(node('strong', '', formatPrice(selected.pricePence)));
+    postHeight();
+  }
+  if (settings.bookingLayout === 'grouped') {
+    const groups = groupBookingServices(settings.services);
+    const group = node('select');
+    group.required = true;
+    group.append(selectOption('', 'Select ' + (settings.groupLabel || DEFAULT_GROUP_LABEL).toLowerCase()));
+    for (const item of groups) group.append(selectOption(item.key, item.label));
+    function updateChoices() {
+      const selected = groups.find(item => item.key === group.value);
+      choice.replaceChildren(selectOption('', selected ? 'Select frequency' : 'Choose a group first'));
+      if (selected) {
+        for (const item of groupedServiceOptions(selected.services, formatPrice)) {
+          choice.append(selectOption(item.id, item.label));
+        }
+      }
+      choice.disabled = !selected;
+      updatePrice();
+    }
+    group.addEventListener('change', updateChoices);
+    box.append(selectField(settings.groupLabel || DEFAULT_GROUP_LABEL, group),
+      selectField(settings.frequencyLabelText || DEFAULT_FREQUENCY_LABEL, choice));
+    updateChoices();
+  } else {
+    choice.append(selectOption('', 'Select a service'));
+    for (const service of settings.services) {
+      const schedule = readFrequency(service);
+      choice.append(selectOption(service.id, service.name + ' — ' +
+        frequencyLabel(schedule.frequencyType, schedule.frequencyInterval) +
+        ' (' + formatPrice(service.pricePence) + ')'));
+    }
+  }
+  if (settings.bookingLayout !== 'grouped') box.append(selectField('Service', choice));
+  choice.addEventListener('change', updatePrice);
+  box.append(pricing);
+  updatePrice();
+  return box;
+}
 function render(data) {
   config = data;
   root.replaceChildren();
@@ -51,7 +112,8 @@ function render(data) {
   const form = node('form');
   const services = node('div', 'service-list');
   const currency = new Intl.NumberFormat('en-GB', { style: 'currency', currency: settings.currency || 'GBP' });
-  settings.services.forEach((service, index) => {
+  const useDropdowns = ['dropdown', 'grouped'].includes(settings.bookingLayout);
+  if (!useDropdowns) settings.services.forEach((service, index) => {
     const choice = node('label', 'service-choice');
     const radio = node('input');
     radio.type = 'radio'; radio.name = 'serviceId'; radio.value = service.id; radio.required = true;
@@ -63,7 +125,7 @@ function render(data) {
     choice.append(radio, names, node('strong', '', currency.format(service.pricePence / 100)));
     services.append(choice);
   });
-  form.append(services);
+  if (!useDropdowns) form.append(services);
   const details = node('div', 'details');
   details.append(
     field('customerName', 'Full name *', 'text', true),
@@ -74,6 +136,7 @@ function render(data) {
   );
   if (settings.notesEnabled) details.append(field('notes', 'Additional notes', null, false, true));
   form.append(details);
+  if (useDropdowns) form.append(serviceSelectors(settings, currency));
   const submit = node('button', '', 'Request booking →');
   submit.type = 'submit';
   submit.disabled = !data.available;

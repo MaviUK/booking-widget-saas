@@ -59,6 +59,23 @@
               <label class="check"><input id="form-phone-required" type="checkbox"> Phone number required</label>
               <label class="check"><input id="form-notes-enabled" type="checkbox"> Allow customers to add notes</label>
               <div class="mapping-block">
+                <h3>Booking form layout</h3>
+                <label>How customers choose a service
+                  <select id="form-booking-layout">
+                    <option value="cards">Service cards (current layout)</option>
+                    <option value="dropdown">Single service dropdown</option>
+                    <option value="grouped">Grouped dropdowns (bin colour, then frequency)</option>
+                  </select>
+                </label>
+                <p class="hint" id="form-layout-hint" aria-live="polite">Choose how services are displayed on your website.</p>
+                <div id="form-group-label-fields" class="field-stack" hidden>
+                  <label>First dropdown label<input id="form-group-label" maxlength="50" value="Bin colour"></label>
+                  <label>Second dropdown label<input id="form-frequency-label" maxlength="50" value="Cleaning frequency"></label>
+                  <p class="hint">Give related options the same group name below, for example Black for both Black one-off and Black four-weekly. Customers choose the group first, then an available frequency and price.</p>
+                </div>
+              </div>
+              <datalist id="booking-group-suggestions"></datalist>
+              <div class="mapping-block">
                 <h3>Choose booking services</h3>
                 <p class="hint">Import services from your Squeegee account. Only the booking options you add and save will appear on your website.</p>
                 <button id="load-squeegee-services" type="button" class="button button-outline">Load Squeegee services (read only)</button>
@@ -145,6 +162,6 @@
       </div>
     </section>
   </main>
-  <script type="module" src="/assets/dashboard.js?v=mapping-name-20261129"></script>
+  <script type="module" src="/assets/dashboard.js?v=grouped-layout-20261129"></script>
 </body>
 </html>

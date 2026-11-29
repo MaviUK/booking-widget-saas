@@ -42,3 +42,7 @@ The owner-only dashboard offers **one** explicit Squeegee test per business, and
 The test sends at most ONE Squeegee `POST /customers/:id/jobs` with `price: 0`, `frequencyType: 'adhoc'`, **no appointment date and no job group**, and unmistakable DO NOT VISIT / CLEAN / INVOICE notes. The proposed preview date is not submitted. It then checks whether one matching zero-price job appears via GET. On any ambiguity, it locks the attempt as uncertain; **never auto-retry**. This is a real Squeegee record and may still trigger downstream notifications, so the owner must click an explicit authorisation control.
 
 General public booking writes, subscription billing and automatic scheduling remain disabled until their independent safety and integration tests are finished.
+
+### Booking form layouts
+
+Each business can keep the existing service cards, show one compact service dropdown, or use two dependent dropdowns (group then frequency). For grouped layouts, every service needs an explicit customer-facing group such as Black, Blue, Domestic or Commercial. Owners can rename both dropdown labels. Customers select a configured service ID; the server still determines the price, cadence and Squeegee mapping. Group names and layout settings do not change integration IDs or billing. This release continues to support one service per booking only; multiple bins/quantities require a separate booking-engine change.

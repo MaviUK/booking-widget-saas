@@ -10,9 +10,9 @@ export default async (req) => {
     const frameAncestors = ["'self'", ...allowed].join(' ');
     const html = '<!doctype html><html lang="en"><head><meta charset="utf-8">' +
       '<meta name="viewport" content="width=device-width,initial-scale=1">' +
-      '<title>Book online</title><link rel="stylesheet" href="/assets/widget.css"></head>' +
+      '<title>Book online</title><link rel="stylesheet" href="/assets/widget.css?v=grouped-layout-20261129"></head>' +
       '<body><main id="booking-root"></main>' +
-      '<script type="module" src="/assets/widget.js?v=flex-frequency-20261129"></script></body></html>';
+      '<script type="module" src="/assets/widget.js?v=grouped-layout-20261129"></script></body></html>';
     return new Response(html, {
       headers: {
         'Content-Type': 'text/html; charset=utf-8',
