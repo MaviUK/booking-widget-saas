@@ -34,7 +34,7 @@ export default async req=>{
       const key=await decrypt(context.credential);
       const catalogue=await getSqueegeeServices(key);
       let plan;
-      try{plan=await planProductionBooking(body.booking,context.settings,catalogue);}catch{return response({error:'Check the customer details, current service mappings, quantities and emptying dates.'},422);}
+      try{plan=await planProductionBooking(body.booking,context.settings,catalogue,undefined,{preview:true});}catch{return response({error:'Check the customer details, current service mappings, quantities and emptying dates.'},422);}
       // Use the same production matching and planning logic, but GET only.
       // No external record, booking reservation, or customer ID is returned.
       const api=productionSqueegee(key);

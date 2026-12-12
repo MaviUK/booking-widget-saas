@@ -569,6 +569,10 @@ function render(resetSettings = false) {
   el('form-email-required').value = String(s.emailRequired !== false);
   el('form-phone-required').checked = s.phoneRequired === true;
   el('form-notes-enabled').checked = s.notesEnabled !== false;
+  el('form-terms-enabled').checked = s.termsEnabled === true;
+  el('form-terms-url').value = s.termsUrl || '';
+  el('form-terms-text').value = s.termsText || '';
+  el('form-terms-fields').hidden = !el('form-terms-enabled').checked;
   el('form-booking-layout').value = designerLayoutValue(s);
   el('form-group-label').value = s.groupLabel || DEFAULT_GROUP_LABEL;
   el('form-subgroup-label').value = s.subgroupLabel || DEFAULT_SUBGROUP_LABEL;
@@ -778,6 +782,7 @@ for (const tab of DASHBOARD_TABS) {
 for (const button of document.querySelectorAll('[data-open-tab]')) {
   button.addEventListener('click', () => selectDashboardTab(button.dataset.openTab,true,true));
 }
+el('form-terms-enabled').addEventListener('change',()=>{el('form-terms-fields').hidden=!el('form-terms-enabled').checked;});
 el('settings-form').addEventListener('input', updateDraftStatus);
 el('settings-form').addEventListener('change', updateDraftStatus);
 window.addEventListener('beforeunload', event => {
@@ -813,6 +818,9 @@ el('settings-form').addEventListener('submit', async (event) => {
       emailRequired: el('form-email-required').value === 'true',
       phoneRequired: el('form-phone-required').checked,
       notesEnabled: el('form-notes-enabled').checked,
+      termsEnabled: el('form-terms-enabled').checked,
+      termsUrl: el('form-terms-url').value,
+      termsText: el('form-terms-text').value,
       services,
       allowedOrigins: el('form-domains').value.split('\n').map(x => x.trim()).filter(Boolean)
     };

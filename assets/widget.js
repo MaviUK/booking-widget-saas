@@ -158,7 +158,7 @@ function serviceSelectors(settings, formatPrice, quantityField, onChange) {
       box.append(...controls.map(control=>control.wrapper),quantityField);
     }
     updateFrom(0);
-    return {box,getServiceId:()=>controls[controls.length-1].selected()?.services[0]?.id || ''};
+    return {box,frequencyAnchor:levels.at(-1)==='frequency'&&levels.length>1?controls.at(-1).wrapper:null,getServiceId:()=>controls[controls.length-1].selected()?.services[0]?.id || ''};
   }
   const control=choiceControl('Service','dropdown',onChange);
   const options=settings.services.map(service=>{
@@ -326,7 +326,9 @@ function bookingBasket(settings, currency, onValidity) {
       card.remove();
       refresh();
     });
-    card.append(header, chooser.box, dateField);
+    card.append(header, chooser.box);
+    if(chooser.frequencyAnchor)chooser.frequencyAnchor.before(dateField);
+    else card.append(dateField);
     rows.push(row);
     list.append(card);
     refresh();
@@ -364,19 +366,20 @@ function render(data) {
   let stepIndex=0;
   const submit = node('button', 'primary-action', 'Request booking →');
   submit.type = 'submit';
+  let termsCheckbox=null;
   function updateSubmit(valid) {
-    submit.disabled = !data.available || submitting || !valid;
+    submit.disabled = !data.available || submitting || !valid || (termsCheckbox!==null&&!termsCheckbox.checked);
   }
   const basket = bookingBasket(settings, currency, updateSubmit);
   const details = node('div', 'details');
   details.append(
-    field('customerName', 'Full name *', 'text', true),
+    field('customerName', 'Full name *', 'text', true, true),
+    field('addressLine', 'Full address *', 'text', true, true),
+    field('postcode', 'Postcode *', 'text', true, true),
     field('email', 'Email address' + (settings.emailRequired ? ' *' : ''), 'email', settings.emailRequired),
-    field('phone', 'Phone number' + (settings.phoneRequired ? ' *' : ''), 'tel', settings.phoneRequired),
-    field('postcode', 'Postcode *', 'text', true),
-    field('addressLine', 'Full address *', 'text', true, true)
+    field('phone', 'Phone number' + (settings.phoneRequired ? ' *' : ''), 'tel', settings.phoneRequired)
   );
-  if (settings.notesEnabled) details.append(field('notes', 'Additional notes', null, false, true));
+  if (settings.notesEnabled) details.append(field('notes', 'Comments (optional)', null, false, true));
   const contactInput=name=>details.querySelector('[name="'+name+'"]');
   function syncContactValidity() {
     const email=contactInput('email'), phone=contactInput('phone');
@@ -454,6 +457,26 @@ function render(data) {
     if (!submitting && stepIndex<steps.length-1 && validateStep(steps[stepIndex],true)) showStep(stepIndex+1,true);
   }
   for (const key of steps) form.append(panels[key]);
+  if(settings.termsEnabled===true){
+    const terms=node('section','booking-terms');
+    if(settings.termsText){
+      const expandable=node('details','terms-details');
+      expandable.append(node('summary','','Read terms and conditions'),node('div','terms-copy',settings.termsText));
+      terms.append(expandable);
+    }
+    if(settings.termsUrl){
+      const link=node('a','terms-link','View terms and conditions');
+      const url=new URL(settings.termsUrl);
+      if(url.protocol==='https:'&&!url.username&&!url.password){
+        link.href=url.href;link.target='_blank';link.rel='noopener noreferrer';terms.append(link);
+      }
+    }
+    const label=node('label','terms-check');
+    termsCheckbox=node('input');termsCheckbox.type='checkbox';termsCheckbox.name='termsAccepted';termsCheckbox.required=true;
+    termsCheckbox.addEventListener('change',()=>updateSubmit(basket.valid()));
+    label.append(termsCheckbox,node('span','','I accept the terms and conditions *'));terms.append(label);
+    (wizard?review:form).append(terms);
+  }
   if (wizard) {
     // Hidden steps remain enabled so their values are included in FormData.
     // Validate each step explicitly before moving or submitting.
@@ -480,10 +503,12 @@ function render(data) {
         return;
       }
     }
+    if(termsCheckbox&&!termsCheckbox.checked){termsCheckbox.reportValidity();return;}
     const values = new FormData(form);
     const booking = Object.fromEntries(['customerName','email','phone','postcode','addressLine','notes']
       .filter(key => values.has(key)).map(key => [key, values.get(key)]));
     booking.items = basket.selections();
+    if(termsCheckbox){booking.termsAccepted=termsCheckbox.checked;booking.termsVersion=settings.termsVersion;}
     const signature = JSON.stringify(booking);
     if (lastSubmission?.signature !== signature) lastSubmission = {signature,clientRef:crypto.randomUUID()};
     submitting = true;

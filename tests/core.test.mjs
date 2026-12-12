@@ -50,3 +50,30 @@ test('Rejects unsafe Squeegee service identifiers', () => {
     ...defaultSettings, services: [{ ...defaultSettings.services[0], squeegeeServiceId: '../private' }]
   }), /Invalid Squeegee service mapping/);
 });
+
+
+test('optional business terms are off by default and required only when enabled',async()=>{
+ const {publicSettings,normaliseBookingRequest}=await import('../lib/core.mjs');
+ const {ukToday}=await import('../lib/booking-dry-run.mjs');
+ const raw={customerName:'Test Name',email:'test@example.invalid',addressLine:'12 Test Road',postcode:'BT20 1AB',items:[{serviceId:'standard-clean',quantity:1,nextEmptyDate:ukToday()}]};
+ assert.equal(publicSettings(defaultSettings).termsEnabled,false);
+ assert.equal(normaliseBookingRequest(raw,defaultSettings).termsAcceptance,undefined);
+ const s=normaliseSettings({...defaultSettings,termsEnabled:true,termsText:'Business terms',termsUrl:'https://example.invalid/terms'});
+ const pub=publicSettings(s);
+ assert.equal(pub.termsEnabled,true);assert.equal(pub.termsText,'Business terms');assert.equal(pub.termsUrl,'https://example.invalid/terms');
+ assert.throws(()=>normaliseBookingRequest(raw,s),/Accept the current terms/);
+ assert.throws(()=>normaliseBookingRequest({...raw,termsAccepted:true,termsVersion:'stale'},s),/Accept the current terms/);
+ const accepted=normaliseBookingRequest({...raw,termsAccepted:true,termsVersion:pub.termsVersion},s).termsAcceptance;
+ assert.equal(accepted.version,pub.termsVersion);assert.equal(accepted.text,'Business terms');assert.ok(Number.isFinite(Date.parse(accepted.acceptedAt)));
+ assert.equal(normaliseBookingRequest(raw,s,{preview:true}).termsAcceptance,undefined);
+ const changed=normaliseSettings({...s,termsText:'Updated terms'});
+ assert.notEqual(publicSettings(changed).termsVersion,pub.termsVersion);
+ assert.throws(()=>normaliseBookingRequest({...raw,termsAccepted:true,termsVersion:pub.termsVersion},changed));
+});
+test('enabled terms need content, reject unsafe links and hide disabled terms from public settings',async()=>{
+ const {publicSettings}=await import('../lib/core.mjs');
+ assert.throws(()=>normaliseSettings({...defaultSettings,termsEnabled:true}),/Add your terms/);
+ for(const termsUrl of ['javascript:alert(1)','http://example.invalid','https://name:pass@example.invalid'])assert.throws(()=>normaliseSettings({...defaultSettings,termsEnabled:true,termsUrl}));
+ const s=normaliseSettings({...defaultSettings,termsEnabled:false,termsText:'not published'});
+ assert.equal(publicSettings(s).termsText,undefined);
+});
