@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>Business dashboard · BookingKit</title><link rel="stylesheet" href="/assets/styles.css?v=dashboard-tabs-20261129">
+  <title>Business dashboard · BookingKit</title><link rel="stylesheet" href="/assets/styles.css?v=stage5-scheduling">
 </head>
 <body class="dash-body">
   <header class="nav wrap"><a class="brand" href="/"><span class="brand-mark">B</span> BookingKit <span class="brand-suffix">BETA</span></a><nav><a href="/">← Back to website</a><button class="button button-small button-outline" id="signout" hidden>Sign out</button></nav></header>
@@ -51,6 +51,7 @@
             <button id="tab-overview" type="button" role="tab" aria-controls="pane-overview" aria-selected="true" tabindex="0" data-dashboard-tab="overview">Overview</button>
             <button id="tab-services" type="button" role="tab" aria-controls="pane-services" aria-selected="false" tabindex="-1" data-dashboard-tab="services">Services</button>
             <button id="tab-layout" type="button" role="tab" aria-controls="pane-layout" aria-selected="false" tabindex="-1" data-dashboard-tab="layout">Layout</button>
+            <button id="tab-scheduling" type="button" role="tab" aria-controls="pane-scheduling" aria-selected="false" tabindex="-1" data-dashboard-tab="scheduling">Scheduling</button>
             <button id="tab-appearance" type="button" role="tab" aria-controls="pane-appearance" aria-selected="false" tabindex="-1" data-dashboard-tab="appearance">Appearance</button>
             <button id="tab-connection" type="button" role="tab" aria-controls="pane-connection" aria-selected="false" tabindex="-1" data-dashboard-tab="connection">Squeegee</button>
             <button id="tab-testing" type="button" role="tab" aria-controls="pane-testing" aria-selected="false" tabindex="-1" data-dashboard-tab="testing">Testing</button>
@@ -65,7 +66,7 @@
           <div class="stat-card"><small>Squeegee</small><strong id="connection-status">Not connected</strong><span>Credentials stored privately</span></div>
           <div class="stat-card"><small>Booking form</small><strong>Embed ready</strong><span>Configure your form in the tabs</span></div>
         </div>
-<div class="panel"><div class="panel-heading"><span class="panel-icon" aria-hidden="true">↗</span><div><h2>Set up your booking form</h2><p>Connect Squeegee, choose services and prices, customise the form, then copy the embed code. Advanced integration tests are not part of normal business setup.</p></div></div><div class="dashboard-shortcuts"><button type="button" data-open-tab="services" class="dashboard-shortcut"><strong>Services & pricing</strong><span>Choose Squeegee services, prices and frequencies.</span></button><button type="button" data-open-tab="layout" class="dashboard-shortcut"><strong>Booking layout</strong><span>Choose selection order, contact fields and booking flow.</span></button><button type="button" data-open-tab="appearance" class="dashboard-shortcut"><strong>Appearance</strong><span>Match the form to your website.</span></button><button type="button" data-open-tab="connection" class="dashboard-shortcut"><strong>Squeegee connection</strong><span>Manage and verify your private API key.</span></button><button type="button" data-open-tab="testing" class="dashboard-shortcut"><strong>Advanced testing</strong><span>Optional integration diagnostics for troubleshooting.</span></button><button type="button" data-open-tab="website" class="dashboard-shortcut"><strong>Website setup</strong><span>Approve domains and copy the embed code.</span></button><button type="button" data-open-tab="preview" class="dashboard-shortcut"><strong>Form preview</strong><span>See your saved customer-facing form.</span></button></div></div>
+<div class="panel"><div class="panel-heading"><span class="panel-icon" aria-hidden="true">↗</span><div><h2>Set up your booking form</h2><p>Connect Squeegee, choose services and prices, customise the form, then copy the embed code. Advanced integration tests are not part of normal business setup.</p></div></div><div class="dashboard-shortcuts"><button type="button" data-open-tab="services" class="dashboard-shortcut"><strong>Services & pricing</strong><span>Choose Squeegee services, prices and frequencies.</span></button><button type="button" data-open-tab="layout" class="dashboard-shortcut"><strong>Booking layout</strong><span>Choose selection order, contact fields and booking flow.</span></button><button type="button" data-open-tab="scheduling" class="dashboard-shortcut"><strong>Cleaning schedule</strong><span>Set cleaning days and connect them to your Squeegee rounds.</span></button><button type="button" data-open-tab="appearance" class="dashboard-shortcut"><strong>Appearance</strong><span>Match the form to your website.</span></button><button type="button" data-open-tab="connection" class="dashboard-shortcut"><strong>Squeegee connection</strong><span>Manage and verify your private API key.</span></button><button type="button" data-open-tab="testing" class="dashboard-shortcut"><strong>Advanced testing</strong><span>Optional integration diagnostics for troubleshooting.</span></button><button type="button" data-open-tab="website" class="dashboard-shortcut"><strong>Website setup</strong><span>Approve domains and copy the embed code.</span></button><button type="button" data-open-tab="preview" class="dashboard-shortcut"><strong>Form preview</strong><span>See your saved customer-facing form.</span></button></div></div>
 <section class="panel"><div class="panel-heading"><span class="panel-icon">◎</span><div><h2>Free launch</h2><p>No BookingKit fees or payment details required.</p></div></div><p class="hint">Your own Squeegee account is still required. Live booking availability depends on the Squeegee integration and scheduling checks, not payment.</p></section>
 </section>
         <form id="settings-form" class="dashboard-settings-form" novalidate hidden>
@@ -130,6 +131,25 @@
                 <p class="hint">Provide a link, text, or both. Customers must tick acceptance before submitting. If the checkbox is off, neither is shown.</p>
               </div></div></div></div>
 </section>
+          <section id="pane-scheduling" class="dashboard-pane" role="tabpanel" aria-labelledby="tab-scheduling" hidden>
+<div class="panel"><div class="panel-heading"><span class="panel-icon" aria-hidden="true">▦</span><div><h2>Cleaning schedule</h2><p>Set these rules once. Customers still only select their bin emptying dates.</p></div></div>
+<div class="field-stack">
+<label>How should we work out cleaning dates?<select id="form-schedule-mode"><option value="manual">Not configured — review dates manually</option><option value="rounds">Use my Squeegee rounds</option></select></label>
+<div id="schedule-fields" class="field-stack" hidden>
+  <div class="field-row"><label>Clean after bin collection<select id="form-schedule-delay"><option value="0">Same day</option><option value="1">Next day</option><option value="2">2 days later</option><option value="3">3 days later</option><option value="4">4 days later</option><option value="5">5 days later</option><option value="6">6 days later</option></select></label>
+  <label>How often does your round cycle repeat?<select id="form-schedule-cycle"><option value="1">Every week</option><option value="2">Every 2 weeks</option><option value="3">Every 3 weeks</option><option value="4">Every 4 weeks</option><option value="5">Every 5 weeks</option><option value="6">Every 6 weeks</option><option value="7">Every 7 weeks</option><option value="8">Every 8 weeks</option></select></label></div>
+  <label id="schedule-anchor-label" hidden>Monday starting week 1<input id="form-schedule-anchor" type="date"><small>Pick a known Monday in your rota. This is the reference for every later week.</small></label>
+  <label class="check"><input id="form-schedule-same-day" type="checkbox"> Allow new bookings for a clean today</label>
+  <div class="mapping-block">
+    <h3>Assign your Squeegee rounds</h3>
+    <p class="hint">Load your actual job groups, then select the round for each day you clean. Leave days you don't cover blank. One round per day in this version.</p>
+    <button type="button" class="button button-outline" id="load-schedule-rounds">Load Squeegee rounds</button>
+    <p id="schedule-round-status" class="hint" role="status">Load rounds from your verified Squeegee account.</p>
+    <div id="schedule-grid" class="schedule-grid"></div>
+  </div>
+  <label>Unavailable cleaning dates (optional)<textarea id="form-schedule-blocked" rows="4" maxlength="1400" placeholder="2027-01-01&#10;2027-03-29"></textarea><small>One YYYY-MM-DD date per line. These dates are held for review, not moved automatically. Use for holidays and closures.</small></label>
+  <p class="hint">Save your settings, then use Preview to see each proposed cleaning date and round. These calculations do not yet enable live Squeegee bookings.</p>
+</div></div></div></section>
           <section id="pane-appearance" class="dashboard-pane" role="tabpanel" aria-labelledby="tab-appearance" hidden>
 <div class="panel"><div class="panel-heading"><span class="panel-icon" aria-hidden="true">✎</span><div><h2>Form appearance</h2><p>Customise the customer-facing wording and styling.</p></div></div><div class="field-stack"><label>Form headline<input id="form-heading" maxlength="90" required></label>
               <label>Introduction<textarea id="form-description" rows="2" maxlength="200"></textarea></label>
@@ -276,6 +296,6 @@
       </div>
     </section>
   </main>
-  <script type="module" src="/assets/dashboard.js?v=free-launch-20261212"></script>
+  <script type="module" src="/assets/dashboard.js?v=stage5-scheduling"></script>
 </body>
 </html>

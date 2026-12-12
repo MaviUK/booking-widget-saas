@@ -1,6 +1,7 @@
+import { bindCurrentRounds, normaliseSchedule } from '../../assets/scheduling.js';
 import { defaultSettings, normaliseSettings, ACCESS_MODE } from '../../lib/core.mjs';
 import { db, decrypt, encrypt, errorResponse, getOwnerBusiness, getUser, readJSON, response } from '../../lib/server.mjs';
-import { SqueegeeConnectionError, verifySqueegeeConnection, getSqueegeeServices } from '../../lib/squeegee.mjs';
+import { SqueegeeConnectionError, verifySqueegeeConnection, getSqueegeeServices, getSqueegeeJobGroups } from '../../lib/squeegee.mjs';
 
 async function list(user) {
   const businesses = await db('/businesses?owner_id=eq.' + user.id + '&select=id,public_id,name,created_at&order=created_at.desc');
@@ -31,9 +32,11 @@ async function readCredential(businessId) {
 async function clearServiceMappings(businessId) {
   const forms = await db('/form_settings?business_id=eq.' + businessId + '&select=settings');
   const settings = forms?.[0]?.settings;
-  if (!Array.isArray(settings?.services) || !settings.services.some(s => s.squeegeeServiceId)) return;
+  if (!Array.isArray(settings?.services)) return;
+  if (!settings.services.some(s => s.squeegeeServiceId) && settings.schedule?.mode !== 'rounds') return;
   const updated = {
     ...settings,
+    schedule: { mode: 'manual' },
     services: settings.services.map(s => ({ ...s, squeegeeServiceId: null }))
   };
   await db('/form_settings?business_id=eq.' + businessId, {
@@ -68,7 +71,10 @@ export default async (req) => {
       try { settings = normaliseSettings(body.settings); }
       catch (error) { return response({ error: error.message }, 400); }
       const existing = await db('/form_settings?business_id=eq.' + business.id + '&select=settings');
-      const previousServices = existing?.[0]?.settings?.services || [];
+      const previous = existing?.[0]?.settings || {};
+      // Older dashboard versions must not erase a previously saved rota.
+      if(!Object.hasOwn(body.settings,'schedule'))settings.schedule=normaliseSchedule(previous.schedule);
+      const previousServices = previous.services || [];
       const mappingChanges = settings.services.filter(s => s.squeegeeServiceId && (
         previousServices.find(old => old.id === s.id)?.squeegeeServiceId !== s.squeegeeServiceId
       ));
@@ -91,6 +97,12 @@ export default async (req) => {
           return response({ error: 'Choose a service ID from the connected Squeegee account.' }, 422);
         }
       }
+      if(settings.schedule.mode==='rounds'&&JSON.stringify(settings.schedule)!==JSON.stringify(normaliseSchedule(previous.schedule))){
+        const credential=await readCredential(business.id);
+        if(!credential?.verified)return response({error:'Verify your Squeegee connection before saving rounds.'},422);
+        try{settings.schedule=bindCurrentRounds(settings.schedule,await getSqueegeeJobGroups(credential.apiKey));}
+        catch(error){return response({error:error.message},422);}
+      }
       await db('/form_settings?business_id=eq.' + business.id, {
         method: 'PATCH', body: { settings, updated_at: new Date().toISOString() }
       });
@@ -107,6 +119,12 @@ export default async (req) => {
       // Old service UUIDs must not survive a change to another business's key.
       await clearServiceMappings(business.id);
       return response({ businesses: await list(user) });
+    }
+    if(body.action==='list_squeegee_job_groups'){
+      const credential=await readCredential(business.id);
+      if(!credential?.verified)return response({error:'Verify the Squeegee connection first.'},422);
+      try{return response({jobGroups:await getSqueegeeJobGroups(credential.apiKey)});}
+      catch(error){return response({error:error.message},422);}
     }
     if (body.action === 'list_squeegee_services') {
       const credential = await readCredential(business.id);
