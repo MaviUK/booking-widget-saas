@@ -65,7 +65,7 @@
           <div class="stat-card"><small>Squeegee</small><strong id="connection-status">Not connected</strong><span>Credentials stored privately</span></div>
           <div class="stat-card"><small>Booking form</small><strong>Embed ready</strong><span>Configure your form in the tabs</span></div>
         </div>
-<div class="panel"><div class="panel-heading"><span class="panel-icon" aria-hidden="true">↗</span><div><h2>Manage your booking form</h2><p>Choose a section to get started.</p></div></div><div class="dashboard-shortcuts"><button type="button" data-open-tab="services" class="dashboard-shortcut"><strong>Services & pricing</strong><span>Choose Squeegee services, prices and frequencies.</span></button><button type="button" data-open-tab="layout" class="dashboard-shortcut"><strong>Booking layout</strong><span>Choose selection order, contact fields and booking flow.</span></button><button type="button" data-open-tab="appearance" class="dashboard-shortcut"><strong>Appearance</strong><span>Match the form to your website.</span></button><button type="button" data-open-tab="connection" class="dashboard-shortcut"><strong>Squeegee connection</strong><span>Manage and verify your private API key.</span></button><button type="button" data-open-tab="testing" class="dashboard-shortcut"><strong>Test integration</strong><span>Check customers and preview booking jobs.</span></button><button type="button" data-open-tab="website" class="dashboard-shortcut"><strong>Website setup</strong><span>Approve domains and copy the embed code.</span></button><button type="button" data-open-tab="preview" class="dashboard-shortcut"><strong>Form preview</strong><span>See your saved customer-facing form.</span></button></div></div>
+<div class="panel"><div class="panel-heading"><span class="panel-icon" aria-hidden="true">↗</span><div><h2>Set up your booking form</h2><p>Connect Squeegee, choose services and prices, customise the form, then copy the embed code. Advanced integration tests are not part of normal business setup.</p></div></div><div class="dashboard-shortcuts"><button type="button" data-open-tab="services" class="dashboard-shortcut"><strong>Services & pricing</strong><span>Choose Squeegee services, prices and frequencies.</span></button><button type="button" data-open-tab="layout" class="dashboard-shortcut"><strong>Booking layout</strong><span>Choose selection order, contact fields and booking flow.</span></button><button type="button" data-open-tab="appearance" class="dashboard-shortcut"><strong>Appearance</strong><span>Match the form to your website.</span></button><button type="button" data-open-tab="connection" class="dashboard-shortcut"><strong>Squeegee connection</strong><span>Manage and verify your private API key.</span></button><button type="button" data-open-tab="testing" class="dashboard-shortcut"><strong>Advanced testing</strong><span>Optional integration diagnostics for troubleshooting.</span></button><button type="button" data-open-tab="website" class="dashboard-shortcut"><strong>Website setup</strong><span>Approve domains and copy the embed code.</span></button><button type="button" data-open-tab="preview" class="dashboard-shortcut"><strong>Form preview</strong><span>See your saved customer-facing form.</span></button></div></div>
 <section class="panel"><div class="panel-heading"><span class="panel-icon">◎</span><div><h2>Subscription</h2><p>Billing connection coming next.</p></div></div><p class="hint">Stripe will be connected through an entirely separate account. Forms remain in preview-only mode until billing and the Squeegee adapter are activated.</p></section>
 </section>
         <form id="settings-form" class="dashboard-settings-form" novalidate hidden>
@@ -122,7 +122,13 @@
               </div>
 <div class="mapping-block"><h3>Customer details</h3><label>Email address<select id="form-email-required"><option value="true">Email required</option><option value="false">Email optional</option></select></label>
 <label class="check"><input id="form-phone-required" type="checkbox"> Phone number required</label>
-              <label class="check"><input id="form-notes-enabled" type="checkbox"> Allow customers to add notes</label></div></div></div>
+              <label class="check"><input id="form-notes-enabled" type="checkbox"> Show optional comments box</label>
+              <label class="check"><input id="form-terms-enabled" type="checkbox"> Require customers to accept terms and conditions</label>
+              <div id="form-terms-fields" class="field-stack" hidden>
+                <label>Terms and conditions link (optional)<input id="form-terms-url" type="url" maxlength="1000" placeholder="https://yourbusiness.co.uk/terms"></label>
+                <label>Terms and conditions text (optional)<textarea id="form-terms-text" rows="5" maxlength="6000" placeholder="Paste your terms here"></textarea></label>
+                <p class="hint">Provide a link, text, or both. Customers must tick acceptance before submitting. If the checkbox is off, neither is shown.</p>
+              </div></div></div></div>
 </section>
           <section id="pane-appearance" class="dashboard-pane" role="tabpanel" aria-labelledby="tab-appearance" hidden>
 <div class="panel"><div class="panel-heading"><span class="panel-icon" aria-hidden="true">✎</span><div><h2>Form appearance</h2><p>Customise the customer-facing wording and styling.</p></div></div><div class="field-stack"><label>Form headline<input id="form-heading" maxlength="90" required></label>
@@ -270,6 +276,6 @@
       </div>
     </section>
   </main>
-  <script type="module" src="/assets/dashboard.js?v=stage4-no-duration-20261212"></script>
+  <script type="module" src="/assets/dashboard.js?v=simple-booking-20261212"></script>
 </body>
 </html>
