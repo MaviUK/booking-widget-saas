@@ -1,3 +1,4 @@
+import { PREVIEW_REQUEST, PREVIEW_RESULT, isPreviewFrameMessage } from './preview-bridge.js?v=form-test-20261212';
 import { parseAuthRedirect, passwordValidationError, recoveryEndpoint } from './auth-recovery.js';
 import { eligibleSqueegeeJobChoices } from './test-job-choices.js?v=full-catalog-20261129';
 import { MAX_SERVICES, makeServiceDrafts, newServiceDraft, changeServiceMapping, serviceSettingsFromDrafts } from './service-designer.js?v=subcategory-20261129';
@@ -592,7 +593,7 @@ function render(resetSettings = false) {
   selectDashboardTab(activeTab);
   const snippet = '<script async src="' + window.location.origin + '/embed.js" data-widget-id="' + b.public_id + '"></script>';
   el('embed-code').textContent = snippet;
-  const previewUrl = '/api/widget-frame?id=' + encodeURIComponent(b.public_id);
+  const previewUrl = '/api/widget-frame?id=' + encodeURIComponent(b.public_id) + '&preview=1';
   if (resetSettings || el('preview-frame').getAttribute('src') !== previewUrl) el('preview-frame').src = previewUrl;
 }
 async function execute(payload, successText) {
@@ -1577,3 +1578,30 @@ el('scheduled-observe').addEventListener('click',()=>{
 el('scheduled-cleanup').addEventListener('click',()=>scheduledAction('cleanup',{
  confirmation:'MANUALLY REMOVED TEST RECORDS',acknowledged:el('scheduled-cleanup-ack').checked,runId:scheduledRun?.run_id,revision:scheduledRun?.revision
 }));
+
+// Owner-only bridge: the iframe never receives an auth token. This handler can
+// call only the read-only form_preview action, never the live booking endpoint.
+let customerPreviewInFlight=null;
+window.addEventListener('message',async event=>{
+ const b=selected(),frame=el('preview-frame');
+ if(!isPreviewFrameMessage(event,{origin:location.origin,frame:frame.contentWindow,widgetId:b?.public_id,active:!!account&&activeTab==='preview'}))return;
+ const {requestId,widgetId,booking}=event.data;
+ const target=event.source,businessId=b.id;
+ const reply=fields=>{
+  if(account&&selectedId===businessId&&frame.contentWindow===target&&activeTab==='preview')
+   target.postMessage({type:PREVIEW_RESULT,requestId,widgetId,...fields},location.origin);
+ };
+ if(customerPreviewInFlight){reply({error:'A test is already running. Try again after it finishes.'});return;}
+ customerPreviewInFlight=requestId;
+ try{
+  // Always take business ID from the authenticated dashboard, not the message.
+  const result=await productionRequest('form_preview',{booking},businessId);
+  if(result.simulationOnly!==true||result.approvedToWrite!==false)throw Error('Invalid test response.');
+  reply({result});
+ }catch(e){reply({error:e.message||'Could not complete the read-only test.'});}
+ finally{if(customerPreviewInFlight===requestId)customerPreviewInFlight=null;}
+});
+el('reload-preview').addEventListener('click',()=>{
+ const b=selected();if(!b)return;
+ el('preview-frame').src='/api/widget-frame?id='+encodeURIComponent(b.public_id)+'&preview=1&reload='+Date.now();
+});

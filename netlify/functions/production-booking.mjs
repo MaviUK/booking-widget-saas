@@ -29,12 +29,12 @@ export default async req=>{
       })));
       return response({bookings:results});
     }
-    if(body.action==='preview'){
+    if(body.action==='preview'||body.action==='form_preview'){
       if(!context.verified||!context.settings)return response({error:'Verify the Squeegee connection first.'},422);
       const key=await decrypt(context.credential);
       const catalogue=await getSqueegeeServices(key);
       let plan;
-      try{plan=await planProductionBooking(body.booking,context.settings,catalogue,undefined,{preview:true});}catch{return response({error:'Check the customer details, current service mappings, quantities and emptying dates.'},422);}
+      try{plan=await planProductionBooking(body.booking,context.settings,catalogue,undefined,{preview:body.action==='preview'});}catch(err){return response({error:err?.message==='Accept the current terms and conditions before booking.'?'Accept the current terms and conditions. If they changed, refresh the form.':'Check the customer details, current service mappings, quantities and emptying dates.'},422);}
       // Use the same production matching and planning logic, but GET only.
       // No external record, booking reservation, or customer ID is returned.
       const api=productionSqueegee(key);

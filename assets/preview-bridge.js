@@ -1,0 +1,30 @@
+// Keep the customer-form dry run separate from real public submissions.
+// No credentials are ever included in iframe messages.
+export const PREVIEW_REQUEST='bookingkit:preview-submit';
+export const PREVIEW_RESULT='bookingkit:preview-result';
+const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export function isPreviewFrameMessage(event,{origin,frame,widgetId,active}){
+ if(!active||!frame||event.origin!==origin||event.source!==frame)return false;
+ const m=event.data;
+ return m?.type===PREVIEW_REQUEST&&m.widgetId===widgetId&&UUID.test(m.requestId||'')&&
+   !!m.booking&&typeof m.booking==='object'&&!Array.isArray(m.booking);
+}
+export function isPreviewResultMessage(event,{origin,parent,requestId,widgetId}){
+ const m=event.data;
+ return event.origin===origin&&event.source===parent&&m?.type===PREVIEW_RESULT&&m.requestId===requestId&&m.widgetId===widgetId;
+}
+export function previewResultLines(result){
+ if(result?.simulationOnly!==true||result.approvedToWrite!==false||!Array.isArray(result.jobs))throw Error('Could not verify the test result.');
+ const labels={matched:'Existing customer found',not_found:'New customer would be created',reactivation_required:'Inactive customer — review required',needs_review:'Customer details or lookup require review'};
+ const lines=[labels[result.match]||'Customer matching requires review'];
+ if(result.existingOverlap===true)lines.push('An existing job uses a selected service — review required.');
+ if(result.reason==='existing_jobs_unverified')lines.push('Existing jobs could not be safely checked.');
+ for(const j of result.jobs){
+  const frequency=j.frequencyType==='adhoc'?'One-off':('Every '+j.frequencyInterval+' '+j.frequencyType);
+  lines.push('Bin '+j.ordinal+': '+j.name+' — £'+(j.pricePence/100).toFixed(2)+' — '+frequency+' — next emptied '+j.nextEmptyDate+(j.firstCleaningDate?' — first clean '+j.firstCleaningDate:''));
+ }
+ if(result.jobs.length)lines.push('Total for one clean of each bin: £'+(result.totalPricePence/100).toFixed(2));
+ if(result.jobs.some(j=>!j.firstCleaningDate))lines.push('First cleaning dates still need business scheduling rules.');
+ lines.push('Test only. No customers, jobs, emails or charges created.');
+ return lines;
+}

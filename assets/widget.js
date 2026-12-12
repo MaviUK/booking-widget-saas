@@ -1,3 +1,4 @@
+import { PREVIEW_REQUEST, PREVIEW_RESULT, isPreviewResultMessage, previewResultLines } from './preview-bridge.js?v=form-test-20261212';
 import { readFrequency, frequencyLabel } from './frequency.js?v=flex-frequency-20261129';
 import { presentationSettings, selectionLevels, selectionOptions, shouldAutoSelect, shouldHideChoice, bookingSteps, DEFAULT_GROUP_LABEL, DEFAULT_SUBGROUP_LABEL, DEFAULT_FREQUENCY_LABEL } from './booking-layout.js?v=flex-designer-20261129';
 
@@ -5,7 +6,9 @@ import { MAX_BOOKING_LINES, MAX_BOOKING_QUANTITY, bookingQuantity, buildBookingC
 import { emptyDateBounds, validateNextEmptyDate, formatEmptyDate } from './booking-date.js?v=empty-date-20261129';
 
 const root = document.getElementById('booking-root');
-const id = new URL(location.href).searchParams.get('id');
+const params = new URL(location.href).searchParams;
+const id = params.get('id');
+const previewOnly=params.get('preview')==='1';
 let config = null;
 let submitting = false;
 let lastSubmission = null;
@@ -339,6 +342,21 @@ function bookingBasket(settings, currency, onValidity) {
   summary.tabIndex = -1;
   return { box, summary, selections, valid: () => Boolean(currentCart), refresh };
 }
+function submitOwnerPreview(booking,requestId){
+  if(window.parent===window)return Promise.reject(Error('Open the signed-in dashboard Preview tab.'));
+  return new Promise((resolve,reject)=>{
+    let timer;
+    function cleanup(){clearTimeout(timer);window.removeEventListener('message',receive);}
+    function receive(event){
+      if(!isPreviewResultMessage(event,{origin:location.origin,parent:window.parent,requestId,widgetId:id}))return;
+      cleanup();
+      if(event.data.error)reject(Error(event.data.error));else resolve(event.data.result);
+    }
+    window.addEventListener('message',receive);
+    timer=setTimeout(()=>{cleanup();reject(Error('Test did not return a result. You can safely run another read-only test.'));},45000);
+    window.parent.postMessage({type:PREVIEW_REQUEST,widgetId:id,requestId,booking},location.origin);
+  });
+}
 function render(data) {
   config = data;
   root.replaceChildren();
@@ -364,11 +382,12 @@ function render(data) {
   const wizard=settings.formFlow==='wizard';
   const steps=bookingSteps(settings);
   let stepIndex=0;
-  const submit = node('button', 'primary-action', 'Request booking →');
+  const submitLabel=previewOnly?'Submit test booking':'Request booking →';
+  const submit = node('button', 'primary-action', submitLabel);
   submit.type = 'submit';
   let termsCheckbox=null;
   function updateSubmit(valid) {
-    submit.disabled = !data.available || submitting || !valid || (termsCheckbox!==null&&!termsCheckbox.checked);
+    submit.disabled = (!previewOnly&&!data.available) || submitting || !valid || (termsCheckbox!==null&&!termsCheckbox.checked);
   }
   const basket = bookingBasket(settings, currency, updateSubmit);
   const details = node('div', 'details');
@@ -495,7 +514,7 @@ function render(data) {
     event.preventDefault();
     if (submitting) return;
     if (wizard && steps[stepIndex]!=='review') {advance();return;}
-    if (!data.available) return;
+    if (!previewOnly&&!data.available) return;
     for (const key of steps.filter(step=>step!=='review')) {
       if (!validateStep(key)) {
         if (wizard) showStep(steps.indexOf(key),true);
@@ -516,6 +535,20 @@ function render(data) {
     submit.textContent = 'Submitting…';
     back.disabled = true;
     try {
+      if(previewOnly){
+        const result=await submitOwnerPreview(booking,crypto.randomUUID());
+        const lines=previewResultLines(result);
+        const outcome=node('section','preview-test-result');
+        outcome.setAttribute('role','status');
+        outcome.append(node('h2','','Test booking result'));
+        for(const line of lines)outcome.append(node('p','',line));
+        const another=node('button','primary-action','Try another test booking');
+        another.type='button';another.addEventListener('click',()=>render(data));
+        outcome.append(another);
+        form.replaceChildren(outcome);
+        status('Read-only test completed. No real booking was made.');
+        return;
+      }
       const r = await fetch('/api/submit-booking', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ widgetId: id, clientRef: lastSubmission.clientRef, booking })
@@ -525,12 +558,13 @@ function render(data) {
       form.replaceChildren(node('h2', '', 'Booking confirmed'));
       status('Your booking reference: ' + result.reference);
     } catch (error) { status(error.message, true); }
-    finally { submitting = false; back.disabled = false; submit.textContent = 'Request booking →'; updateSubmit(basket.valid()); }
+    finally { submitting = false; back.disabled = false; submit.textContent = submitLabel; updateSubmit(basket.valid()); }
   });
   wrap.append(form);
   wrap.append(node('div', 'powered', 'Powered by BookingKit'));
   root.append(wrap);
-  if (!data.available) status('Online bookings are not currently available. Please contact the business directly.');
+  if(previewOnly)status('Owner preview — submit a read-only test. No real bookings, messages or charges.');
+  else if (!data.available) status('Online bookings are not currently available. Please contact the business directly.');
   postHeight();
 }
 async function initialize() {
