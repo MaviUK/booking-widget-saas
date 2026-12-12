@@ -129,3 +129,14 @@ test('global production switch cannot be enabled through a fabricated business s
  const c=await productionContext(biz,async path=>path.startsWith('/form_settings')?[{settings,updated_at:'now'}]:path.startsWith('/integration_credentials')?[{cipher_text:'fake',iv:'fake',verification_status:'verified',verified_at:'now'}]:[{automatic_enabled:true,verified_config_hash:'fake',verified_at:'now'}]);
  assert.equal(c.available,false);assert.equal(c.canActivate,false);assert.equal(c.schedulingReady,false);
 });
+
+test('calculated but unverified scheduling cannot reserve or write a booking',async()=>{
+ const resolver=async({nextEmptyDate})=>({verified:false,date:nextEmptyDate,jobGroup:group,groupLabel:'06',reason:'proposed_schedule_only'});
+ const p=await makePlan(raw,resolver);
+ assert.equal(p.ready,false);
+ assert.ok(p.jobs.every(j=>j.firstCleaningDate===null&&j.jobGroup===null&&j.ready===false));
+ assert.deepEqual(p.jobs.map(j=>j.proposedCleaningDate),[today,today,date,today]);
+ assert.ok(p.jobs.every(j=>j.proposedRound==='06'));
+ const r=await run({},raw,resolver);
+ assert.equal(r.claims,0);assert.equal(r.customerPosts,0);assert.equal(r.jobPosts,0);assert.equal(r.result.status,'held');
+});

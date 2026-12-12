@@ -40,3 +40,11 @@ test('owner preview uses a distinct read-only route and never sends auth to ifra
  assert.match(frame,/params.get\('preview'\)==='1'/);
  assert.doesNotMatch(widget,/Authorization|accessToken/);
 });
+
+test('customer-form preview clearly labels the proposed date and round',()=>{
+ const r={simulationOnly:true,approvedToWrite:false,match:'not_found',jobs:[{ordinal:1,name:'Black',pricePence:500,frequencyType:'weeks',frequencyInterval:4,nextEmptyDate:'2027-01-04',firstCleaningDate:null,proposedCleaningDate:'2027-01-05',proposedRound:'06'}],totalPricePence:500};
+ const text=previewResultLines(r).join(' ');
+ assert.match(text,/proposed clean 2027-01-05/);assert.match(text,/round 06/);assert.match(text,/not confirmed in Squeegee/);
+ const held=previewResultLines({...r,jobs:[{...r.jobs[0],proposedCleaningDate:null,scheduleReason:'unavailable_cleaning_date'}]}).join(' ');
+ assert.match(held,/Cleaning date is blocked/);
+});
