@@ -16,7 +16,7 @@ const match = {
 };
 
 test('dry run keeps Squeegee writes disabled even for a matched customer with zero jobs', () => {
-  const r = dryRunSummary({ service, scheduledDate: futureDate, match, subscriptionActive: true });
+  const r = dryRunSummary({ service, scheduledDate: futureDate, match });
   assert.equal(r.simulationOnly, true);
   assert.equal(r.approvedToWrite, false);
   assert.equal(r.status, 'review_required');
@@ -48,8 +48,7 @@ test('exact duplicate always holds, never green-lights a write', () => {
   const result = dryRunSummary({
     service,
     scheduledDate: futureDate,
-    match: { ...match, jobCheck: { status: 'duplicate' } },
-    subscriptionActive: true
+    match: { ...match, jobCheck: { status: 'duplicate' } }
   });
   assert.equal(result.status, 'held');
   assert.ok(result.warnings.includes('existing_service_duplicate'));
@@ -71,9 +70,9 @@ test('unknown customer status and unreadable jobs hold for manual review', () =>
   assert.ok(badJobs.warnings.includes('existing_jobs_unverified'));
 });
 
-test('unpaid subscription is flagged and does not bypass the write block', () => {
+test('free access does not bypass the write block', () => {
   const r = dryRunSummary({ service, scheduledDate: futureDate, match });
-  assert.ok(r.warnings.includes('subscription_not_active'));
+  assert.ok(!r.warnings.includes('subscription_not_active'));
   assert.ok(r.warnings.includes('squeegee_booking_writes_disabled'));
   assert.equal(r.approvedToWrite, false);
 });

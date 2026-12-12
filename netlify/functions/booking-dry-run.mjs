@@ -1,5 +1,5 @@
 import { getUser, getOwnerBusiness, db, decrypt, readJSON, response } from '../../lib/server.mjs';
-import { entitled, normaliseBooking } from '../../lib/core.mjs';
+import { normaliseBooking } from '../../lib/core.mjs';
 import { previewCustomerMatch, CustomerLookupError } from '../../lib/squeegee-customers.mjs';
 import { getSqueegeeServices, SqueegeeConnectionError } from '../../lib/squeegee.mjs';
 import { dryRunSummary, validateTestDate } from '../../lib/booking-dry-run.mjs';
@@ -21,12 +21,10 @@ export default async (req) => {
 
     const business = await getOwnerBusiness(body?.businessId, user.id);
     if (!business) return response({ error: 'Business not found.' }, 404);
-    const [formRows, credentials, subscriptions] = await Promise.all([
+    const [formRows, credentials] = await Promise.all([
       db('/form_settings?business_id=eq.' + business.id + '&select=settings'),
       db('/integration_credentials?business_id=eq.' + business.id +
-        '&select=cipher_text,iv,verification_status'),
-      db('/subscriptions?business_id=eq.' + business.id +
-        '&select=status,paid_through_at,trial_ends_at,grace_until')
+        '&select=cipher_text,iv,verification_status')
     ]);
     if (!credentials?.length || credentials[0].verification_status !== 'verified') {
       return response({ error: 'Verify the Squeegee API connection first.' }, 422);
@@ -59,8 +57,7 @@ export default async (req) => {
     }, fetch, { mappedServiceId: service.squeegeeServiceId });
 
     const summary = dryRunSummary({
-      service, scheduledDate, match,
-      subscriptionActive: entitled(subscriptions?.[0])
+      service, scheduledDate, match
     });
     return response(summary);
   } catch (error) {

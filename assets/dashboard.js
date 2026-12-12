@@ -514,8 +514,8 @@ function render(resetSettings = false) {
   const s = b.settings;
   renderProductionPanel(b);
   renderScheduledPanel(b);
-  el('subscription-status').textContent = b.subscription.status.replace(/_/g, ' ');
-  el('subscription-detail').textContent = 'Server-side payment verification';
+  el('subscription-status').textContent = 'Free access';
+  el('subscription-detail').textContent = 'No BookingKit subscription required';
   const connectionLabels = {
     verified: 'API access verified',
     failed: 'Connection test failed',
@@ -995,7 +995,6 @@ const dryRunWarnings = {
   other_service_variants_not_checked: 'Other service types or recurring plans may still overlap.',
   date_and_round_not_independently_verified: 'Date and cleaning round must be independently verified.',
   no_atomic_booking_reservation: 'Duplicate-proof booking reservation is not enabled yet.',
-  subscription_not_active: 'The business subscription is not active.',
   squeegee_booking_writes_disabled: 'Automatic Squeegee writes remain disabled.'
 };
 
@@ -1421,7 +1420,7 @@ async function refreshProductionStatus(businessId){
   el('production-status').textContent=[
     c.available?'Automatic booking active':'Public bookings disabled',
     c.verified?'API verified':'API verification required',c.mapped?'Services mapped':'Complete service mappings',
-    c.subscription?'Subscription active':'Subscription inactive',c.schedulingReady?'Schedule verified':'Scheduling verification required',
+    'Free access',c.schedulingReady?'Schedule verified':'Scheduling verification required',
     c.approved?'Configuration approved':'Launch approval required'
   ].join(' · ');
 }

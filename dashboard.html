@@ -61,12 +61,12 @@
         </div>
         <section id="pane-overview" class="dashboard-pane" role="tabpanel" aria-labelledby="tab-overview">
 <div class="stats-grid">
-          <div class="stat-card"><small>Subscription</small><strong id="subscription-status">Not activated</strong><span id="subscription-detail">Stripe connection to follow</span></div>
+          <div class="stat-card"><small>BookingKit access</small><strong id="subscription-status">Free access</strong><span id="subscription-detail">No subscription required</span></div>
           <div class="stat-card"><small>Squeegee</small><strong id="connection-status">Not connected</strong><span>Credentials stored privately</span></div>
           <div class="stat-card"><small>Booking form</small><strong>Embed ready</strong><span>Configure your form in the tabs</span></div>
         </div>
 <div class="panel"><div class="panel-heading"><span class="panel-icon" aria-hidden="true">↗</span><div><h2>Set up your booking form</h2><p>Connect Squeegee, choose services and prices, customise the form, then copy the embed code. Advanced integration tests are not part of normal business setup.</p></div></div><div class="dashboard-shortcuts"><button type="button" data-open-tab="services" class="dashboard-shortcut"><strong>Services & pricing</strong><span>Choose Squeegee services, prices and frequencies.</span></button><button type="button" data-open-tab="layout" class="dashboard-shortcut"><strong>Booking layout</strong><span>Choose selection order, contact fields and booking flow.</span></button><button type="button" data-open-tab="appearance" class="dashboard-shortcut"><strong>Appearance</strong><span>Match the form to your website.</span></button><button type="button" data-open-tab="connection" class="dashboard-shortcut"><strong>Squeegee connection</strong><span>Manage and verify your private API key.</span></button><button type="button" data-open-tab="testing" class="dashboard-shortcut"><strong>Advanced testing</strong><span>Optional integration diagnostics for troubleshooting.</span></button><button type="button" data-open-tab="website" class="dashboard-shortcut"><strong>Website setup</strong><span>Approve domains and copy the embed code.</span></button><button type="button" data-open-tab="preview" class="dashboard-shortcut"><strong>Form preview</strong><span>See your saved customer-facing form.</span></button></div></div>
-<section class="panel"><div class="panel-heading"><span class="panel-icon">◎</span><div><h2>Subscription</h2><p>Billing connection coming next.</p></div></div><p class="hint">Stripe will be connected through an entirely separate account. Forms remain in preview-only mode until billing and the Squeegee adapter are activated.</p></section>
+<section class="panel"><div class="panel-heading"><span class="panel-icon">◎</span><div><h2>Free launch</h2><p>No BookingKit fees or payment details required.</p></div></div><p class="hint">Your own Squeegee account is still required. Live booking availability depends on the Squeegee integration and scheduling checks, not payment.</p></section>
 </section>
         <form id="settings-form" class="dashboard-settings-form" novalidate hidden>
           <section id="pane-services" class="dashboard-pane" role="tabpanel" aria-labelledby="tab-services" hidden>
@@ -147,7 +147,7 @@
 <div class="panel"><div class="panel-heading"><span class="panel-icon" aria-hidden="true">〈/〉</span><div><h2>Approved websites</h2><p>Control which websites can embed this booking form.</p></div></div><div class="field-stack"><label>Approved website addresses <small>One HTTPS website origin per line</small><textarea id="form-domains" rows="3" placeholder="https://yourbusiness.co.uk"></textarea></label></div></div>
 <section class="panel"><div class="panel-heading"><span class="panel-icon">〈/〉</span><div><h2>Embed code</h2><p>Paste into your existing website.</p></div></div>
               <pre class="embed-code"><code id="embed-code"></code></pre><button id="copy-embed" type="button" class="button button-outline">Copy embed code</button>
-              <p class="hint">Save your approved website addresses before embedding. Subscription checks occur on every booking, not just when this code loads.</p>
+              <p class="hint">Save your approved website addresses before embedding. There is no BookingKit subscription requirement during the free launch.</p>
             </section>
 </section>
           <div class="dashboard-save-bar">
@@ -170,7 +170,7 @@
   <p id="production-status" class="hint" role="status">Checking engine readiness…</p>
   <label class="check"><input id="production-enabled" type="checkbox" disabled> Enable automatic Squeegee bookings</label>
   <button class="button button-outline" type="button" id="production-disable">Disable automatic bookings</button>
-  <p class="hint">Activation is locked until the platform, subscription, API key, mappings and scheduling rules have been verified. Tests below only read Squeegee.</p>
+  <p class="hint">Activation is locked until the platform, API key, mappings and scheduling rules have been verified. Tests below only read Squeegee.</p>
   <h3>Multi-bin dry run</h3>
   <p class="hint">Enter customer details in Test customer matching below, then select a service, quantity and next emptying date for each bin line. This is a read-only preview using your saved settings.</p>
   <div id="production-lines" class="field-stack"></div>
@@ -276,6 +276,6 @@
       </div>
     </section>
   </main>
-  <script type="module" src="/assets/dashboard.js?v=form-test-20261212"></script>
+  <script type="module" src="/assets/dashboard.js?v=free-launch-20261212"></script>
 </body>
 </html>
