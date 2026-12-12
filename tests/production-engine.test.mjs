@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {planProductionBooking,executeProductionBooking,jobPayload,customerPayload} from '../lib/production-engine.mjs';
 import {matchesProductionCustomer,jobBaseline,identifyPostedJob,productionSqueegee} from '../lib/production-squeegee.mjs';
+import {TESTED_SCHEDULE_BASIS} from '../lib/production-schedule.mjs';
 import {productionContext} from '../lib/production-runtime.mjs';
 import {productionLedger} from '../lib/production-ledger.mjs';
 import {defaultSettings} from '../lib/core.mjs';
@@ -21,7 +22,7 @@ const items=[{serviceId:'black',quantity:2,nextEmptyDate:today},{serviceId:'blue
 const raw={...contact,items};
 const resolveSchedule=async({nextEmptyDate})=>({verified:true,date:nextEmptyDate,jobGroup:group});
 const makePlan=(input=raw,resolver=resolveSchedule)=>planProductionBooking(input,settings,catalogue,resolver);
-function fixture({match='not_found',existing=[],failAt=0,unverifiedAt=0,claimKind='reserved',customerTimeout=false,gate=true,stopAfter=0}={}){
+function fixture({match='not_found',existing=[],failAt=0,unverifiedAt=0,acceptedSchedule=false,claimKind='reserved',customerTimeout=false,gate=true,stopAfter=0}={}){
  let writes=[],customerPosts=0,jobPosts=0,rows=existing.map(x=>({...x})),states={},customerState='pending',final=null,claims=0,enabled=gate;
  const customer=()=>({_id:cust,name:contact.customerName,address:{addressDescription:'12 Example Rd BT20 1AB'},status:'active',email:contact.email,phoneNumber:contact.phone,jobs:rows});
  const ledger={
@@ -36,7 +37,7 @@ function fixture({match='not_found',existing=[],failAt=0,unverifiedAt=0,claimKin
    async getCustomer(){return customer();},matchesCustomer:matchesProductionCustomer,baseline:jobBaseline,
    async createCustomer(payload){assert.equal(customerState,'attempted');customerPosts++;assert.equal(payload.reference,ref);if(customerTimeout)throw Error('timeout');return cust;},
    async createJob(_id,payload){jobPosts++;assert.equal(states[jobPosts].state,'attempted');writes.push(payload);if(jobPosts===failAt)throw Error('timeout');const jobId=id(100+jobPosts);rows.push({_id:jobId,services:payload.services,jobGroup:payload.jobGroup,price:payload.price});return {success:true,data:jobId};},
-   async verifyJob(_id,job,before,write){const observed=identifyPostedJob(customer(),job,before,write);if(stopAfter===job.ordinal)enabled=false;return observed?{...observed,scheduleVerified:job.ordinal!==unverifiedAt}:null;}
+   async verifyJob(_id,job,before,write){const observed=identifyPostedJob(customer(),job,before,write);if(stopAfter===job.ordinal)enabled=false;return observed?{...observed,scheduleVerified:!acceptedSchedule&&job.ordinal!==unverifiedAt,...(acceptedSchedule?{scheduleAccepted:true}:{})}:null;}
  };
  return {ledger,api,mayWrite:async()=>enabled,inspect:()=>({writes,customerPosts,jobPosts,states,customerState,final,claims})};
 }
@@ -139,4 +140,19 @@ test('calculated but unverified scheduling cannot reserve or write a booking',as
  assert.ok(p.jobs.every(j=>j.proposedRound==='06'));
  const r=await run({},raw,resolver);
  assert.equal(r.claims,0);assert.equal(r.customerPosts,0);assert.equal(r.jobPosts,0);assert.equal(r.result.status,'held');
+});
+
+test('tested schedule submission confirms job creation without claiming appointment verification',async()=>{
+ const resolver=async({nextEmptyDate})=>({verified:true,date:nextEmptyDate,jobGroup:group,scheduleBasis:TESTED_SCHEDULE_BASIS});
+ const f=await run({acceptedSchedule:true},raw,resolver);
+ assert.equal(f.result.status,'confirmed');assert.equal(f.result.scheduleStatus,'requested');assert.equal(f.jobPosts,4);
+ const unsafe=await run({acceptedSchedule:true});
+ assert.equal(unsafe.result.status,'review');assert.equal(unsafe.jobPosts,1);
+});
+test('job readback fails if a prior job disappeared or an unexpected additional job appeared',async()=>{
+ const job=(await makePlan()).jobs[0],old={_id:id(20),services:[s2]},added={_id:id(21),services:[s1],jobGroup:group,price:5};
+ const before=jobBaseline({jobs:[old]});
+ assert.equal(identifyPostedJob({jobs:[added]},job,before,{success:true}),null);
+ assert.equal(identifyPostedJob({jobs:[old,added,{_id:id(22),services:[s3]}]},job,before,{success:true}),null);
+ assert.equal(identifyPostedJob({jobs:[old,added]},job,before,{success:true}).jobId,id(21));
 });

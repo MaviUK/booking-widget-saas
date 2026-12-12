@@ -1,4 +1,4 @@
-import { calculateSchedule } from '../../assets/scheduling.js';
+import { createScheduleResolver, validateActivationMappings } from '../../lib/production-schedule.mjs';
 import { db,getUser,getOwnerBusiness,readJSON,response,decrypt } from '../../lib/server.mjs';
 import { productionContext,publicControlStatus } from '../../lib/production-runtime.mjs';
 import { planProductionBooking, UUID } from '../../lib/production-engine.mjs';
@@ -17,9 +17,18 @@ export default async req=>{
     if(body.action==='status')return response({controls:publicControlStatus(context)});
     if(body.action==='set_enabled'){
       if(typeof body.enabled!=='boolean')return response({error:'Invalid setting.'},400);
-      if(body.enabled&&!context.canActivate)return response({error:'Automatic bookings remain locked until credentials, mappings and scheduling verification pass.'},422);
+      let approval={};
+      if(body.enabled){
+        if(!context.canActivate)return response({error:'Automatic bookings remain locked until credentials, mappings and scheduling verification pass.'},422);
+        const key=await decrypt(context.credential);
+        const [services,groups]=await Promise.all([getSqueegeeServices(key),getSqueegeeJobGroups(key)]);
+        try{validateActivationMappings(context.settings,services,groups);}catch(e){return response({error:e.message},422);}
+        const fresh=await productionContext(id);
+        if(!fresh.canActivate||fresh.configHash!==context.configHash)return response({error:'Settings changed. Review and enable the new revision.'},409);
+        approval={verified_config_hash:context.configHash,verified_at:new Date().toISOString()};
+      }
       await db('/production_booking_controls?on_conflict=business_id',{method:'POST',prefer:'resolution=merge-duplicates',
-        body:{business_id:id,automatic_enabled:body.enabled,updated_at:new Date().toISOString()}});
+        body:{business_id:id,automatic_enabled:body.enabled,updated_at:new Date().toISOString(),...approval}});
       return response({controls:publicControlStatus(await productionContext(id))});
     }
     if(body.action==='history'){
@@ -36,7 +45,7 @@ export default async req=>{
       const catalogue=await getSqueegeeServices(key);
       let groups=[];
       if(context.scheduleConfigured){try{groups=await getSqueegeeJobGroups(key);}catch{/* unavailable groups are held, never guessed */}}
-      const resolveSchedule=({nextEmptyDate})=>calculateSchedule(context.settings.schedule,nextEmptyDate,groups);
+      const resolveSchedule=createScheduleResolver(context.settings,groups);
       let plan;
       try{plan=await planProductionBooking(body.booking,context.settings,catalogue,resolveSchedule,{preview:body.action==='preview'});}catch(err){return response({error:err?.message==='Accept the current terms and conditions before booking.'?'Accept the current terms and conditions. If they changed, refresh the form.':'Check the customer details, current service mappings, quantities and emptying dates.'},422);}
       // Use the same production matching and planning logic, but GET only.

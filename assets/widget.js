@@ -1,4 +1,4 @@
-import { PREVIEW_REQUEST, PREVIEW_RESULT, isPreviewResultMessage, previewResultLines } from './preview-bridge.js?v=stage5-scheduling';
+import { PREVIEW_REQUEST, PREVIEW_RESULT, isPreviewResultMessage, previewResultLines } from './preview-bridge.js?v=stage5-writer';
 import { readFrequency, frequencyLabel } from './frequency.js?v=flex-frequency-20261129';
 import { presentationSettings, selectionLevels, selectionOptions, shouldAutoSelect, shouldHideChoice, bookingSteps, DEFAULT_GROUP_LABEL, DEFAULT_SUBGROUP_LABEL, DEFAULT_FREQUENCY_LABEL } from './booking-layout.js?v=flex-designer-20261129';
 
@@ -554,9 +554,14 @@ function render(data) {
         body: JSON.stringify({ widgetId: id, clientRef: lastSubmission.clientRef, booking })
       });
       const result = await r.json();
+      if(r.status===202&&result.reference){
+        form.replaceChildren(node('h2','','Booking needs review'));
+        status(result.error||('Contact the business with reference '+result.reference+'. Do not resubmit.'),true);
+        return;
+      }
       if (!r.ok || !result.ok) throw new Error(result.error || 'Unable to confirm booking');
-      form.replaceChildren(node('h2', '', 'Booking confirmed'));
-      status('Your booking reference: ' + result.reference);
+      form.replaceChildren(node('h2', '', result.scheduleStatus==='verified'?'Booking confirmed':'Booking received'));
+      status('Your booking reference: ' + result.reference+(result.scheduleStatus==='verified'?'':'. Your requested schedule has been submitted; the business will confirm your cleaning dates.'));
     } catch (error) { status(error.message, true); }
     finally { submitting = false; back.disabled = false; submit.textContent = submitLabel; updateSubmit(basket.valid()); }
   });

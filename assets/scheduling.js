@@ -63,5 +63,5 @@ export const SCHEDULE_REASONS=Object.freeze({
  schedule_not_configured:'Scheduling rules not set up',outside_booking_window:'Cleaning date outside the booking window',
  same_day_booking_review:'Same-day bookings are not enabled',unavailable_cleaning_date:'Cleaning date is blocked',
  before_cycle_start:'Date is before the configured rota',no_round_for_cleaning_day:'No round mapped for that cleaning day',
- round_not_verified_in_account:'Round could not be verified in Squeegee',proposed_schedule_only:'Proposed only — not a confirmed appointment'
+ round_not_verified_in_account:'Round could not be verified in Squeegee',recurrence_round_conflict:'The repeat frequency does not fit this round cycle',cadence_not_verified:'This frequency has not yet been verified for automatic scheduling',proposed_schedule_only:'Proposed only — not a confirmed appointment'
 });

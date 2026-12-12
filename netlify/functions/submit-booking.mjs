@@ -14,7 +14,7 @@ export default async req=>{
     if(!tenant.connected)return response({error:'Bookings are currently unavailable'},403);
     const result=await submitProductionBooking(tenant.business.id,body.booking,body.clientRef);
     if(result.status==='confirmed'||(result.status==='duplicate'&&result.state==='confirmed'))
-      return response({ok:true,reference:result.reference});
+      return response({ok:true,reference:result.reference,scheduleStatus:result.scheduleStatus==='verified'?'verified':'requested'});
     if(result.status==='review'||(result.status==='duplicate'&&result.state==='failed'))
       return response({error:'Your booking needs review. Contact the business with reference '+result.reference+'. Do not resubmit.',reference:result.reference},202);
     if(result.status==='held')return response({error:'Bookings are currently unavailable'},403);

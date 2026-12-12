@@ -4,7 +4,7 @@ import { productionSqueegee } from '../../lib/production-squeegee.mjs';
 import { jobBaseline } from '../../lib/production-squeegee.mjs';
 import { ukToday } from '../../lib/booking-dry-run.mjs';
 import { UUID } from '../../lib/production-engine.mjs';
-import { buildScheduledTest,credentialHash,dedicatedCustomerMatches,knownTestJobs,nextScheduledJob,scheduledTestPayload,markJob,observationJob,verifyObservation,readNewTestJob,JOB_ACK,CLEANUP_ACK } from '../../lib/scheduled-test.mjs';
+import { buildScheduledTest,credentialHash,dedicatedCustomerMatches,knownTestJobs,nextScheduledJob,scheduledTestPayload,markJob,observationJob,verifyObservation,readNewTestJob,movePendingTestDates,JOB_ACK,CLEANUP_ACK,RESCHEDULE_ACK } from '../../lib/scheduled-test.mjs';
 
 const ledgerPath=id=>'/scheduled_booking_tests?business_id=eq.'+id;
 const getRun=async id=>(await db(ledgerPath(id)))[0]||null;
@@ -84,13 +84,20 @@ export default async req=>{
    }
   }
   if(!run)return response({error:'Create the dedicated test customer first.'},404);
+  if(body.action==='move_pending_dates'){
+   if(body.confirmation!==RESCHEDULE_ACK||body.runId!==run.run_id||body.revision!==run.revision)return response({error:'Refresh this exact test before changing pending dates.'},409);
+   let jobs;
+   try{jobs=movePendingTestDates(run);}catch(e){return response({error:e.message},422);}
+   try{knownTestJobs(await productionSqueegee(key).getCustomer(run.customer_id),run);}catch{return result(await markReview(id,run,'review','dedicated_customer_or_baseline_changed'),202);}
+   return result(await transition(id,run,{jobs}));
+  }
   if(body.action==='create_job'){
    if(body.confirmation!==JOB_ACK||body.acknowledged!==true||body.runId!==run.run_id||body.revision!==run.revision)return response({error:'Confirm this exact current test step.'},409);
    const job=nextScheduledJob(run);
    if(!job)return response({error:'No next job is available. Inspect the previous result; no automatic retries.'},409);
    // Do not schedule a test too close to today, even if a run is resumed later.
    const min=new Date(Date.parse(ukToday()+'T12:00:00Z')+7*86400000).toISOString().slice(0,10);
-   if(job.firstCleaningDate<min)return response({error:'Test date is too close or passed. Inspect and clean up the test manually.'},422);
+   if(job.firstCleaningDate<min)return response({error:'Test date is too close or passed. Move untouched pending dates forward, or clean up the test manually.'},422);
    const [services,jobGroups]=await Promise.all([getSqueegeeServices(key),groups(key)]);
    if(!services.some(s=>s.id.toLowerCase()===job.serviceId)||!jobGroups.some(g=>g.id.toLowerCase()===job.jobGroup))return response({error:'The selected service or group is no longer available.'},422);
    const reader=productionSqueegee(key);

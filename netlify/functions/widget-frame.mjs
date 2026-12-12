@@ -13,7 +13,7 @@ export default async (req) => {
       '<meta name="viewport" content="width=device-width,initial-scale=1">' +
       '<title>Book online</title><link rel="stylesheet" href="/assets/widget.css?v=simple-booking-20261212"></head>' +
       '<body><main id="booking-root"></main>' +
-      '<script type="module" src="/assets/widget.js?v=stage5-scheduling"></script></body></html>';
+      '<script type="module" src="/assets/widget.js?v=stage5-writer"></script></body></html>';
     return new Response(html, {
       headers: {
         'Content-Type': 'text/html; charset=utf-8',
