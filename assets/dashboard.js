@@ -1,10 +1,11 @@
+import { normaliseSchedule, WEEKDAYS, SCHEDULE_REASONS } from './scheduling.js?v=stage5-scheduling';
 import { PREVIEW_REQUEST, PREVIEW_RESULT, isPreviewFrameMessage } from './preview-bridge.js?v=form-test-20261212';
 import { parseAuthRedirect, passwordValidationError, recoveryEndpoint } from './auth-recovery.js';
 import { eligibleSqueegeeJobChoices } from './test-job-choices.js?v=full-catalog-20261129';
 import { MAX_SERVICES, makeServiceDrafts, newServiceDraft, changeServiceMapping, serviceSettingsFromDrafts } from './service-designer.js?v=subcategory-20261129';
 import { bookingLayoutSettings, designerLayoutValue, layoutFromDesignerChoice, cleanGroup, DEFAULT_GROUP_LABEL, DEFAULT_SUBGROUP_LABEL, DEFAULT_FREQUENCY_LABEL, MAX_GROUP_LENGTH, presentationSettings, availableSelectionOrders } from './booking-layout.js?v=flex-designer-20261129';
 import { FREQUENCY_TYPES, MAX_INTERVAL, readFrequency, frequencyLabel } from './frequency.js?v=flex-frequency-20261129';
-import { DASHBOARD_TABS, applyDashboardTab, keyboardTab } from './dashboard-tabs.js?v=dashboard-tabs-20261129';
+import { DASHBOARD_TABS, applyDashboardTab, keyboardTab } from './dashboard-tabs.js?v=stage5-scheduling';
 const el = (id) => document.getElementById(id);
 let client = null;
 let account = null;
@@ -26,6 +27,7 @@ let activeTab = 'overview';
 let draftBusinessId = null;
 let savedDraftFingerprint = null;
 let savingSettings = false;
+let scheduleCatalogue=[],scheduleCatalogueKey=null,scheduleStoredRounds=[];
 
 function draftFingerprint() {
   const fields = Array.from(el('settings-form').querySelectorAll('input[id^="form-"],select[id^="form-"],textarea[id^="form-"]'))
@@ -583,6 +585,7 @@ function render(resetSettings = false) {
   refreshSelectionOrder(presentation.selectionOrder);
   serviceDrafts = makeServiceDrafts(s.services);
   el('form-domains').value = (s.allowedOrigins || []).join('\n');
+  initialiseScheduleFields(b);
   }
   if (catalogBusinessId !== selectedId) serviceCatalog = [];
   refreshLayoutControls();
@@ -812,8 +815,11 @@ el('settings-form').addEventListener('submit', async (event) => {
       selectionOrder: el('form-selection-order').value,
       ...Object.fromEntries(Object.entries(PRESENTATION_FIELDS).map(([key,id])=>[key,el(id).value]))
     }, services);
+    validationTab = 'scheduling';
+    const schedule = readScheduleDraft();
     const settings = {
       ...layoutSettings,
+      schedule,
       heading: el('form-heading').value, description: el('form-description').value,
       accent: el('form-accent').value,
       emailRequired: el('form-email-required').value === 'true',
@@ -1420,7 +1426,7 @@ async function refreshProductionStatus(businessId){
   el('production-status').textContent=[
     c.available?'Automatic booking active':'Public bookings disabled',
     c.verified?'API verified':'API verification required',c.mapped?'Services mapped':'Complete service mappings',
-    'Free access',c.schedulingReady?'Schedule verified':'Scheduling verification required',
+    'Free access',c.schedulingReady?'Schedule verified':c.scheduleConfigured?'Schedule configured; live verification required':'Scheduling rules not configured',
     c.approved?'Configuration approved':'Launch approval required'
   ].join(' · ');
 }
@@ -1448,7 +1454,7 @@ el('production-preview').addEventListener('click',async()=>{
   try{
     const booking={customerName:el('match-name').value,addressLine:el('match-address').value,postcode:el('match-postcode').value,email:el('match-email').value,phone:el('match-phone').value,items:[...el('production-lines').children].map(r=>({serviceId:r.querySelector('.production-service').value,quantity:Number(r.querySelector('.production-quantity').value),nextEmptyDate:r.querySelector('.production-date').value}))};
     const result=await productionRequest('preview',{booking},businessId);if(selectedId!==businessId)return;
-    const lines=result.jobs.map(j=>'Bin '+j.ordinal+': '+j.name+' — £'+(j.pricePence/100).toFixed(2)+' — '+j.frequencyType+(j.frequencyInterval?' / '+j.frequencyInterval:'')+' — emptying '+j.nextEmptyDate+' — first clean '+(j.firstCleaningDate||'not verified'));
+    const lines=result.jobs.map(j=>'Bin '+j.ordinal+': '+j.name+' — £'+(j.pricePence/100).toFixed(2)+' — '+j.frequencyType+(j.frequencyInterval?' / '+j.frequencyInterval:'')+' — emptying '+j.nextEmptyDate+' — '+(j.firstCleaningDate?'first clean '+j.firstCleaningDate:j.proposedCleaningDate?'proposed clean '+j.proposedCleaningDate+' / round '+j.proposedRound:SCHEDULE_REASONS[j.scheduleReason]||'first clean not verified'));
     productionOutput('production-result',['READ ONLY — no customer or job created','Customer: '+result.match,(result.existingOverlap===true?'Existing same-service job requires review':''),...lines,'Total: £'+((result.totalPricePence||0)/100).toFixed(2),'Booking not approved for production.'].filter(Boolean).join('\n'));
   }catch(e){if(selectedId===businessId)productionOutput('production-result',e.message,true);}
   finally{if(selectedId===businessId)button.disabled=false;}
@@ -1603,4 +1609,68 @@ window.addEventListener('message',async event=>{
 el('reload-preview').addEventListener('click',()=>{
  const b=selected();if(!b)return;
  el('preview-frame').src='/api/widget-frame?id='+encodeURIComponent(b.public_id)+'&preview=1&reload='+Date.now();
+});
+
+// Scheduling uses the same saved settings form and tenant-specific catalogue.
+function scheduleKey(b){return b?.id+':'+(b?.verifiedAt||'')+':'+(b?.verificationStatus||'');}
+function scheduleSelections(){
+ return [...el('schedule-grid').querySelectorAll('select')].filter(s=>s.value).map(s=>({week:Number(s.dataset.week),day:Number(s.dataset.day),groupId:s.value,label:s.selectedOptions[0]?.textContent||''}));
+}
+function paintScheduleGrid(rows){
+ const values=new Map(rows.map(r=>[r.week+':'+r.day,r]));
+ const all=new Map(scheduleStoredRounds.map(r=>[r.groupId,{id:r.groupId,description:r.label||'Saved round'}]));
+ for(const r of rows)if(!all.has(r.groupId))all.set(r.groupId,{id:r.groupId,description:r.label||'Saved round'});
+ for(const g of scheduleCatalogue)all.set(g.id,g);
+ const grid=el('schedule-grid');grid.replaceChildren();
+ const weeks=Number(el('form-schedule-cycle').value);
+ for(let w=1;w<=weeks;w++){
+  const card=document.createElement('div');card.className='schedule-week';
+  const title=document.createElement('h4');title.textContent=weeks===1?'Every week':'Week '+w;card.append(title);
+  for(let day=0;day<WEEKDAYS.length;day++){
+   const label=document.createElement('label');label.textContent=WEEKDAYS[day];
+   const select=document.createElement('select');select.id='form-schedule-round-'+w+'-'+day;select.dataset.week=w;select.dataset.day=day;
+   const blank=document.createElement('option');blank.value='';blank.textContent='No cleaning round';select.append(blank);
+   for(const group of all.values()){const o=document.createElement('option');o.value=group.id;o.textContent=group.description;select.append(o);}
+   select.value=values.get(w+':'+day)?.groupId||'';label.append(select);card.append(label);
+  }
+  grid.append(card);
+ }
+}
+function scheduleVisibility(){
+ el('schedule-fields').hidden=el('form-schedule-mode').value!=='rounds';
+ el('schedule-anchor-label').hidden=el('form-schedule-cycle').value==='1';
+}
+function initialiseScheduleFields(b){
+ const key=scheduleKey(b);
+ if(scheduleCatalogueKey!==key){scheduleCatalogue=[];scheduleCatalogueKey=key;}
+ const s=normaliseSchedule(b.settings?.schedule);
+ scheduleStoredRounds=s.rounds||[];
+ el('form-schedule-mode').value=s.mode;
+ el('form-schedule-delay').value=String(s.delayDays??0);
+ el('form-schedule-cycle').value=String(s.cycleWeeks??1);
+ el('form-schedule-anchor').value=s.anchorMonday||'';
+ el('form-schedule-same-day').checked=s.allowSameDay===true;
+ el('form-schedule-blocked').value=(s.blockedDates||[]).join('\n');
+ el('load-schedule-rounds').disabled=!(b.connected&&b.verificationStatus==='verified');
+ el('schedule-round-status').textContent=b.connected&&b.verificationStatus==='verified'?(scheduleCatalogue.length?'Squeegee rounds loaded.':'Load rounds from your connected account.'): 'Verify your Squeegee connection first.';
+ paintScheduleGrid(scheduleStoredRounds);scheduleVisibility();
+}
+function readScheduleDraft(){
+ if(el('form-schedule-mode').value==='manual')return {mode:'manual'};
+ return normaliseSchedule({mode:'rounds',cycleWeeks:Number(el('form-schedule-cycle').value),delayDays:Number(el('form-schedule-delay').value),anchorMonday:el('form-schedule-anchor').value,allowSameDay:el('form-schedule-same-day').checked,rounds:scheduleSelections(),blockedDates:el('form-schedule-blocked').value.split(/\s+/).filter(Boolean)});
+}
+el('form-schedule-mode').addEventListener('change',scheduleVisibility);
+el('form-schedule-cycle').addEventListener('change',()=>{paintScheduleGrid(scheduleSelections());scheduleVisibility();updateDraftStatus();});
+el('load-schedule-rounds').addEventListener('click',async()=>{
+ const b=selected(),button=el('load-schedule-rounds'),key=scheduleKey(b);
+ if(!b?.id)return;button.disabled=true;
+ el('schedule-round-status').textContent='Reading your Squeegee job groups…';
+ try{
+  const result=await admin('POST',{action:'list_squeegee_job_groups',businessId:b.id});
+  if(scheduleKey(selected())!==key)return;
+  const rows=scheduleSelections();scheduleCatalogue=result.jobGroups||[];scheduleCatalogueKey=key;paintScheduleGrid(rows);
+  el('schedule-round-status').textContent=scheduleCatalogue.length?scheduleCatalogue.length+' Squeegee rounds loaded. Select your cleaning days.':'No Squeegee rounds found. Create job groups in Squeegee first.';
+  updateDraftStatus();
+ }catch(error){if(scheduleKey(selected())===key)el('schedule-round-status').textContent=error.message;}
+ finally{if(scheduleKey(selected())===key)button.disabled=false;}
 });
