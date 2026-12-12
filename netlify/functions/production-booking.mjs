@@ -1,7 +1,8 @@
+import { calculateSchedule } from '../../assets/scheduling.js';
 import { db,getUser,getOwnerBusiness,readJSON,response,decrypt } from '../../lib/server.mjs';
 import { productionContext,publicControlStatus } from '../../lib/production-runtime.mjs';
 import { planProductionBooking, UUID } from '../../lib/production-engine.mjs';
-import { getSqueegeeServices } from '../../lib/squeegee.mjs';
+import { getSqueegeeServices, getSqueegeeJobGroups } from '../../lib/squeegee.mjs';
 import { productionSqueegee } from '../../lib/production-squeegee.mjs';
 
 export default async req=>{
@@ -33,8 +34,11 @@ export default async req=>{
       if(!context.verified||!context.settings)return response({error:'Verify the Squeegee connection first.'},422);
       const key=await decrypt(context.credential);
       const catalogue=await getSqueegeeServices(key);
+      let groups=[];
+      if(context.scheduleConfigured){try{groups=await getSqueegeeJobGroups(key);}catch{/* unavailable groups are held, never guessed */}}
+      const resolveSchedule=({nextEmptyDate})=>calculateSchedule(context.settings.schedule,nextEmptyDate,groups);
       let plan;
-      try{plan=await planProductionBooking(body.booking,context.settings,catalogue,undefined,{preview:body.action==='preview'});}catch(err){return response({error:err?.message==='Accept the current terms and conditions before booking.'?'Accept the current terms and conditions. If they changed, refresh the form.':'Check the customer details, current service mappings, quantities and emptying dates.'},422);}
+      try{plan=await planProductionBooking(body.booking,context.settings,catalogue,resolveSchedule,{preview:body.action==='preview'});}catch(err){return response({error:err?.message==='Accept the current terms and conditions before booking.'?'Accept the current terms and conditions. If they changed, refresh the form.':'Check the customer details, current service mappings, quantities and emptying dates.'},422);}
       // Use the same production matching and planning logic, but GET only.
       // No external record, booking reservation, or customer ID is returned.
       const api=productionSqueegee(key);

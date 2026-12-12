@@ -1,5 +1,5 @@
 import { db,decrypt,getUser,getOwnerBusiness,readJSON,response } from '../../lib/server.mjs';
-import { connectorReady,getSqueegeeServices } from '../../lib/squeegee.mjs';
+import { connectorReady,getSqueegeeServices,getSqueegeeJobGroups } from '../../lib/squeegee.mjs';
 import { productionSqueegee } from '../../lib/production-squeegee.mjs';
 import { jobBaseline } from '../../lib/production-squeegee.mjs';
 import { ukToday } from '../../lib/booking-dry-run.mjs';
@@ -14,13 +14,7 @@ function safeRun(row){
  const {credential_hash,property_hash,business_id,...safe}=row;
  return safe;
 }
-async function groups(apiKey,request=fetch){
- const r=await request('https://api02.sqgee.com/api/v3/public/job-groups',{method:'GET',headers:{Authorization:'Bearer '+apiKey,Accept:'application/json'},redirect:'error',cache:'no-store',signal:AbortSignal.timeout(7000)});
- if(!r.ok)throw Error('Could not read job groups');
- const j=await r.json();
- if(j?.success!==true||!Array.isArray(j.data)||j.data.length>500)throw Error('Invalid job groups');
- return j.data.filter(g=>UUID.test(g?.id||'')&&typeof g.description==='string'&&g.description.trim()).map(g=>({id:g.id,description:g.description.trim().slice(0,100)}));
-}
+const groups=getSqueegeeJobGroups;
 async function transition(id,row,patch){
  const result=await db(ledgerPath(id)+'&run_id=eq.'+row.run_id+'&revision=eq.'+row.revision+'&state=eq.'+row.state,{
   method:'PATCH',prefer:'return=representation',body:{...patch,revision:row.revision+1,updated_at:new Date().toISOString()}
