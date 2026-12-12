@@ -3,13 +3,13 @@
 An independent, multi-tenant booking form platform for businesses using Squeegee. This project is **not connected to NI Bin Guy**.
 
 ## Status
-The dedicated Supabase database for this project is created and its five tables have RLS enabled. Stripe billing and the production Squeegee connector remain **disabled** until separately verified. The Netlify dashboard now checks the database connection before showing it as ready.
+The dedicated Supabase database for this project is created and its five tables have RLS enabled. BookingKit is free during its initial launch; Stripe billing is deferred. The production Squeegee connector remains **disabled** until verified. The Netlify dashboard now checks the database connection before showing it as ready.
 
 ## Design goals
 - Each business has a private account and customisable services, form colours, coverage and contact requirements.
 - A copy-and-paste script embeds the form on an approved business website.
 - All Squeegee credentials stay on the server, encrypted at rest; no keys in the browser or GitHub.
-- Subscription entitlement is checked **on the server before every booking** (including after a cancelled subscription).
+- No subscription or payment details are required during the free launch. Booking access still requires verified integration and scheduling.
 - Booking completion is only shown when Squeegee confirms creation; failure states never imply success.
 - Tenant isolation is enforced with both application checks and Supabase RLS.
 
@@ -24,7 +24,7 @@ The dedicated Supabase database for this project is created and its five tables 
 4. In the **new** Supabase project, configure Auth → URL Configuration: Site URL `https://bookingformsqueegee.netlify.app`, and Redirect URL `https://bookingformsqueegee.netlify.app/dashboard.html`. Without this, email signup confirmations may point to localhost or be rejected. The dashboard handles the implicit login confirmation fragment and removes tokens from the address bar.
 5. Visit `https://bookingformsqueegee.netlify.app/dashboard.html` to register a business and customise its form. Account creation is pending end-to-end validation through Supabase confirmation email.
 6. Add its production Squeegee API credentials and verify the live adapter *before* enabling real bookings.
-7. Connect a **new** Stripe account later; the subscription ledger and fail-closed checks are already designed for it.
+7. Defer all payment-model work until after the free launch. The existing subscription table and historical records remain unchanged, but free accounts do not read or create subscription records.
 
 ### Important
 The connected Squeegee API has limited public technical documentation. The production adapter will remain deliberately fail-closed until the actual customer/job API contract has been verified with a test account. A copied script must never be described as fully operational before this step.
@@ -33,7 +33,7 @@ The repository is currently public: do not commit passwords, API keys, customer 
 
 ## Form designer
 
-After verifying the Squeegee key, load the business's service catalogue and add the services you want on the website. Existing options retain their independent website IDs and saved mappings. Each imported option requires an explicit price and frequency. Existing one-off, weekly and four-weekly options are preserved. Choose one-off or a repeat interval of 1–365 days, weeks or months. A valid explicit frequencyType/frequencyInterval returned by the service endpoint is prefilled; missing or unsupported fields require manual selection. Service names are never used to guess prices or cadence. Account-level predefined frequencies/rounds and live recurring-job API behavior must be verified separately before enabling writes. Save to update the embedded form preview. Public booking submission stays disabled until the production connector and subscription are ready.
+After verifying the Squeegee key, load the business's service catalogue and add the services you want on the website. Existing options retain their independent website IDs and saved mappings. Each imported option requires an explicit price and frequency. Existing one-off, weekly and four-weekly options are preserved. Choose one-off or a repeat interval of 1–365 days, weeks or months. A valid explicit frequencyType/frequencyInterval returned by the service endpoint is prefilled; missing or unsupported fields require manual selection. Service names are never used to guess prices or cadence. Account-level predefined frequencies/rounds and live recurring-job API behavior must be verified separately before enabling writes. Save to update the embedded form preview. Public booking submission stays disabled until the production connector and scheduling rules are ready.
 
 ## Supervised job test (beta)
 
@@ -41,7 +41,7 @@ The owner-only dashboard offers **one** explicit Squeegee test per business, and
 
 The test sends at most ONE Squeegee `POST /customers/:id/jobs` with `price: 0`, `frequencyType: 'adhoc'`, **no appointment date and no job group**, and unmistakable DO NOT VISIT / CLEAN / INVOICE notes. The proposed preview date is not submitted. It then checks whether one matching zero-price job appears via GET. On any ambiguity, it locks the attempt as uncertain; **never auto-retry**. This is a real Squeegee record and may still trigger downstream notifications, so the owner must click an explicit authorisation control.
 
-General public booking writes, subscription billing and automatic scheduling remain disabled until their independent safety and integration tests are finished.
+General public booking writes and automatic scheduling remain disabled until their safety and integration tests are finished. Billing is deferred.
 
 ### Booking form layouts
 
@@ -59,7 +59,7 @@ The business workspace is organised into Overview, Services, Layout, Appearance,
 
 The production migration is tracked in `supabase/migrations/20261129120900_stage4_production_booking_ledger.sql`. On a fresh dedicated project, apply the initial `schema.sql` before this migration. On the current BookingFormSqueegee project this migration is already applied; do not run it twice.
 
-The Testing tab includes the owner-only multi-bin preview, activation status, disable control and recent booking history. The preview checks current account service mappings and customer identity using GET only. The public widget and submit endpoint remain disabled. Global connector readiness, scheduling readiness, paid entitlement, verified credentials, service mappings and an exact approved configuration revision must all pass before activation. Saving settings or replacing the credential invalidates an earlier revision approval.
+The Testing tab includes the owner-only multi-bin preview, activation status, disable control and recent booking history. The preview checks current account service mappings and customer identity using GET only. The public widget and submit endpoint remain disabled. Global connector readiness, scheduling readiness, verified credentials, service mappings and an exact approved configuration revision must all pass before activation. Saving settings or replacing the credential invalidates an earlier revision approval.
 
 The production engine reserves all bin jobs in one SQL transaction; every external POST is marked attempted before transmission. A failure, timeout or ambiguous response holds the booking. Verified job IDs are preserved; a different reference with the same basket cannot be used to retry. The same-service overlap on an existing customer is held for review; repeated bins selected within a single booking are separate jobs. No automated retries or live scheduling are enabled. Booking-level processing claims can remain locked after an interrupted function, requiring owner reconciliation (not deletion/retry).
 
@@ -74,3 +74,7 @@ The owner-only Testing tab creates a dedicated, contact-free test customer using
 Connect Squeegee, map services to customer-facing options, set prices and frequencies, choose a layout and optional comments and terms, preview the form, and embed it on the business website. The Testing tab contains optional developer diagnostics, not normal onboarding requirements. Terms can be text, an HTTPS link, or both; when enabled the server requires acceptance of the current configured terms version and stores acceptance in the booking payload. Disabled terms remain private. A URL-only configuration records the URL and configured version, not a copy of the external page. Public booking activation is still locked pending integration verification.
 
 The signed-in Preview tab now submits the actual customer-facing form as a read-only test. The same server booking validation, service catalogue, customer matching and job planner run behind owner authorization, including terms validation if enabled. The same-origin frame message bridge does not send credentials or make public submissions. A test never reserves or writes a booking, sends a message, or creates a charge. First cleaning dates are still unverified until the business scheduling policy is implemented.
+
+### Free launch policy
+
+All BookingKit features are free during the initial launch. No payment method, trial expiry or subscription record is needed for account creation, form setup, previews or future live bookings. The user's own Squeegee account and any associated third-party fees remain separate. Existing cleaning prices are untouched. The legacy subscription table and entitlement helper remain dormant for a future paid-model design; no live route reads or writes that table. Changing the business model later requires an intentional new release and clear notice to businesses. All safety gates, ownership checks, rate limits and Squeegee write restrictions remain in force.

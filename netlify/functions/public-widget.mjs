@@ -10,7 +10,7 @@ export default async (req) => {
     return response({
       businessName: tenant.business.name,
       settings: publicSettings(tenant.settings),
-      available: Boolean(tenant.entitlement && tenant.connected && connectorReady && (await productionContext(tenant.business.id)).available)
+      available: Boolean(tenant.connected && connectorReady && (await productionContext(tenant.business.id)).available)
     });
   } catch (error) { return errorResponse(error); }
 };

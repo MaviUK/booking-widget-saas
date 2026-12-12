@@ -2,17 +2,17 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { entitled, defaultSettings, normaliseBooking, normaliseSettings } from '../lib/core.mjs';
 
-test('cancelled and unpaid subscriptions never allow booking', () => {
+test('dormant future billing helper rejects cancelled and unpaid subscriptions', () => {
   for (const status of ['canceled', 'unpaid', 'incomplete', 'paused']) {
     assert.equal(entitled({ status, paid_through_at: '2099-01-01T00:00:00Z' }), false);
   }
 });
-test('active subscription requires a future paid-through date', () => {
+test('dormant future billing helper requires a future paid-through date', () => {
   assert.equal(entitled({ status: 'active', paid_through_at: '2020-01-01T00:00:00Z' }), false);
   assert.equal(entitled({ status: 'active', paid_through_at: '2099-01-01T00:00:00Z' }), true);
   assert.equal(entitled({ status: 'active' }), false);
 });
-test('past due only allowed in explicit grace period', () => {
+test('dormant future billing helper allows only explicit grace period', () => {
   assert.equal(entitled({ status: 'past_due', grace_until: '2099-01-01T00:00:00Z' }), true);
   assert.equal(entitled({ status: 'past_due' }), false);
 });

@@ -1,18 +1,17 @@
-import { defaultSettings, normaliseSettings } from '../../lib/core.mjs';
+import { defaultSettings, normaliseSettings, ACCESS_MODE } from '../../lib/core.mjs';
 import { db, decrypt, encrypt, errorResponse, getOwnerBusiness, getUser, readJSON, response } from '../../lib/server.mjs';
 import { SqueegeeConnectionError, verifySqueegeeConnection, getSqueegeeServices } from '../../lib/squeegee.mjs';
 
 async function list(user) {
   const businesses = await db('/businesses?owner_id=eq.' + user.id + '&select=id,public_id,name,created_at&order=created_at.desc');
   return await Promise.all(businesses.map(async b => {
-    const [forms, subscriptions, keys] = await Promise.all([
+    const [forms, keys] = await Promise.all([
       db('/form_settings?business_id=eq.' + b.id + '&select=settings'),
-      db('/subscriptions?business_id=eq.' + b.id + '&select=status,paid_through_at,trial_ends_at,grace_until'),
       db('/integration_credentials?business_id=eq.' + b.id + '&select=business_id,verification_status,verified_at')
     ]);
     return {
       ...b, settings: forms[0]?.settings || defaultSettings,
-      subscription: subscriptions[0] || { status: 'incomplete' },
+      accessMode: ACCESS_MODE,
       connected: Boolean(keys?.length),
       verificationStatus: keys?.[0]?.verification_status || 'disconnected',
       verifiedAt: keys?.[0]?.verified_at || null
@@ -59,10 +58,7 @@ export default async (req) => {
         method: 'POST', prefer: 'return=representation', body: { name, owner_id: user.id }
       });
       const businessId = rows[0].id;
-      await Promise.all([
-        db('/form_settings', { method: 'POST', body: { business_id: businessId, settings: defaultSettings } }),
-        db('/subscriptions', { method: 'POST', body: { business_id: businessId, status: 'incomplete' } })
-      ]);
+      await db('/form_settings', { method: 'POST', body: { business_id: businessId, settings: defaultSettings } });
       return response({ businesses: await list(user) }, 201);
     }
     const business = await getOwnerBusiness(body.businessId, user.id);

@@ -16,7 +16,7 @@ export default async req=>{
     if(body.action==='status')return response({controls:publicControlStatus(context)});
     if(body.action==='set_enabled'){
       if(typeof body.enabled!=='boolean')return response({error:'Invalid setting.'},400);
-      if(body.enabled&&!context.canActivate)return response({error:'Automatic bookings remain locked until credentials, mappings, subscription and scheduling verification pass.'},422);
+      if(body.enabled&&!context.canActivate)return response({error:'Automatic bookings remain locked until credentials, mappings and scheduling verification pass.'},422);
       await db('/production_booking_controls?on_conflict=business_id',{method:'POST',prefer:'resolution=merge-duplicates',
         body:{business_id:id,automatic_enabled:body.enabled,updated_at:new Date().toISOString()}});
       return response({controls:publicControlStatus(await productionContext(id))});

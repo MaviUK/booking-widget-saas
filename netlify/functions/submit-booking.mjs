@@ -11,7 +11,7 @@ export default async req=>{
     if(!connectorReady)return response({error:'Bookings are currently unavailable'},403);
     const tenant=await getPublicBusiness(body.widgetId);
     if(!tenant)return response({error:'Form not found'},404);
-    if(!tenant.entitlement||!tenant.connected)return response({error:'Bookings are currently unavailable'},403);
+    if(!tenant.connected)return response({error:'Bookings are currently unavailable'},403);
     const result=await submitProductionBooking(tenant.business.id,body.booking,body.clientRef);
     if(result.status==='confirmed'||(result.status==='duplicate'&&result.state==='confirmed'))
       return response({ok:true,reference:result.reference});

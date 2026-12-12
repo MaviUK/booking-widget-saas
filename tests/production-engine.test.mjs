@@ -126,6 +126,6 @@ test('ledger reserves atomically and all subsequent updates include tenant, book
  assert.ok(requests.slice(1).every(r=>r.path.includes('business_id=eq.'+biz)&&r.path.includes('=eq.pending')));
 });
 test('global production switch cannot be enabled through a fabricated business setting',async()=>{
- const c=await productionContext(biz,async path=>path.startsWith('/form_settings')?[{settings,updated_at:'now'}]:path.startsWith('/integration_credentials')?[{cipher_text:'fake',iv:'fake',verification_status:'verified',verified_at:'now'}]:path.startsWith('/subscriptions')?[{status:'active',paid_through_at:'2099-01-01'}]:[{automatic_enabled:true,verified_config_hash:'fake',verified_at:'now'}]);
+ const c=await productionContext(biz,async path=>path.startsWith('/form_settings')?[{settings,updated_at:'now'}]:path.startsWith('/integration_credentials')?[{cipher_text:'fake',iv:'fake',verification_status:'verified',verified_at:'now'}]:[{automatic_enabled:true,verified_config_hash:'fake',verified_at:'now'}]);
  assert.equal(c.available,false);assert.equal(c.canActivate,false);assert.equal(c.schedulingReady,false);
 });
