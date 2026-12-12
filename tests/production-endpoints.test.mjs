@@ -16,7 +16,7 @@ test('public booking remains hard disabled even with a syntactically valid reque
  assert.equal(r.status,403);assert.equal((await r.json()).error,'Bookings are currently unavailable');
 });
 test('production control, history and dry run all reject unsigned visitors',async()=>{
- for(const action of ['status','history','set_enabled','preview']){
+ for(const action of ['status','history','set_enabled','preview','form_preview']){
   const r=await production(req('/api/production-booking',{businessId:id,action,enabled:true}));
   assert.equal(r.status,401);
  }
