@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {buildScheduledTest,scheduledTestPayload,dedicatedCustomerMatches,knownTestJobs,nextScheduledJob,verifyObservation,readNewTestJob,markJob,observationJob,ACK} from '../lib/scheduled-test.mjs';
+import {buildScheduledTest,scheduledTestPayload,dedicatedCustomerMatches,knownTestJobs,nextScheduledJob,verifyObservation,readNewTestJob,markJob,observationJob,movePendingTestDates,ACK} from '../lib/scheduled-test.mjs';
 import endpoint from '../netlify/functions/scheduled-booking-test.mjs';
 const id=n=>String(n).padStart(8,'0')+'-1111-4111-8111-111111111111';
 const one=id(1),regular=id(2),group=id(3),runId=id(4),customerId=id(5),jobId=id(6);
@@ -52,7 +52,7 @@ test('job readback identifies new zero-price job only, not scheduling',async()=>
  assert.equal(await readNewTestJob({getCustomer:async()=>customer([{...job,price:5}])},r,j,[],{success:true}),null);
 });
 test('all scheduled test actions require an authenticated owner',async()=>{
- for(const action of ['status','catalogue','prepare','create_job','observe','cleanup']){
+ for(const action of ['status','catalogue','prepare','create_job','observe','cleanup','move_pending_dates']){
   const r=await endpoint(new Request('https://example.invalid/api/scheduled-booking-test',{method:'POST',body:JSON.stringify({action,businessId:id(9)})}));assert.equal(r.status,401);
  }
 });
@@ -68,4 +68,22 @@ test('manual observation can be corrected without retrying any external write',(
  const j=observationJob(r);
  assert.equal(verifyObservation(j,{observed:true,groupMatches:true,actualDate:raw.firstDate,actualFrequency:'adhoc'}).verified,true);
  r.jobs=markJob(r,1,{status:'uncertain'});assert.equal(observationJob(r),null);
+});
+
+test('expired unsent test dates move forward without changing existing job evidence',()=>{
+ const r=run();r.jobs=markJob(r,1,{status:'verified',externalJobId:jobId});
+ const moved=movePendingTestDates(r,'2026-12-12');
+ assert.deepEqual(moved[0],r.jobs[0]);
+ assert.equal(moved[1].firstCleaningDate,moved[2].firstCleaningDate);
+ assert.ok(moved[1].firstCleaningDate>='2026-12-26');
+ assert.ok(moved[3].firstCleaningDate>moved[2].firstCleaningDate);
+ assert.equal(moved[1].previousPlannedDates[0],raw.firstDate);
+ assert.throws(()=>movePendingTestDates({...r,state:'review'},'2026-12-12'));
+ r.jobs=markJob(r,2,{status:'verified',externalJobId:id(8)});
+ assert.throws(()=>movePendingTestDates(r,'2026-12-12'));
+});
+test('one-click observation still requires explicit inspection',()=>{
+ const j=plan().jobs[0];
+ assert.throws(()=>verifyObservation(j,{matchesExpected:true}));
+ assert.equal(verifyObservation(j,{observed:true,matchesExpected:true}).verified,true);
 });

@@ -57,3 +57,13 @@ test('production adapter does not equate successful job POST with verified sched
  assert.deepEqual(await adapter.verifyJob(customerId,job,[],write),{jobId,scheduleVerified:false});
  assert.deepEqual(calls,['POST','GET']);
 });
+
+test('only tested contract permits acknowledgement of requested scheduling',async()=>{
+ const jobId='44444444-4444-4444-8444-444444444444';
+ const job={serviceId,pricePence:500,jobGroup:null,firstCleaningDate:'2026-12-15',frequencyType:'weeks',frequencyInterval:4,scheduleBasis:'tested_squeegee_api_contract'};
+ const request=async()=>success({...customer,jobs:[{_id:jobId,services:[serviceId],price:5}]});
+ const api=productionSqueegee('fake',{request,verifiedScheduleContract:{verified:true,cadences:['weeks:4']}});
+ assert.deepEqual(await api.verifyJob(customerId,job,[],{success:true}),{jobId,scheduleVerified:false,scheduleAccepted:true});
+ assert.deepEqual(await api.verifyJob(customerId,{...job,scheduleBasis:null},[],{success:true}),{jobId,scheduleVerified:false});
+ assert.deepEqual(await api.verifyJob(customerId,job,[],{}),{jobId,scheduleVerified:false});
+});

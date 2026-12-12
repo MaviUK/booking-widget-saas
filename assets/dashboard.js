@@ -1422,12 +1422,12 @@ function addProductionLine(){
 }
 async function refreshProductionStatus(businessId){
   const data=await productionRequest('status',{},businessId);if(selectedId!==businessId)return;
-  const c=data.controls;el('production-enabled').checked=c.enabled;el('production-enabled').disabled=!c.canActivate;
+  const c=data.controls;el('production-enabled').checked=c.available;el('production-enabled').disabled=!c.canActivate;
   el('production-status').textContent=[
     c.available?'Automatic booking active':'Public bookings disabled',
     c.verified?'API verified':'API verification required',c.mapped?'Services mapped':'Complete service mappings',
-    'Free access',c.schedulingReady?'Schedule verified':c.scheduleConfigured?'Schedule configured; live verification required':'Scheduling rules not configured',
-    c.approved?'Configuration approved':'Launch approval required'
+    'Free access',c.scheduleConfigured?'Cleaning rota configured':'Set up your cleaning rota',c.contractReady?(c.schedulingReady?'Supported booking frequencies':'Review booking frequencies'):'Platform scheduling tests pending',
+    c.approved?'Configuration approved':'Enable bookings once ready'
   ].join(' · ');
 }
 function renderProductionPanel(b){
@@ -1454,7 +1454,7 @@ el('production-preview').addEventListener('click',async()=>{
   try{
     const booking={customerName:el('match-name').value,addressLine:el('match-address').value,postcode:el('match-postcode').value,email:el('match-email').value,phone:el('match-phone').value,items:[...el('production-lines').children].map(r=>({serviceId:r.querySelector('.production-service').value,quantity:Number(r.querySelector('.production-quantity').value),nextEmptyDate:r.querySelector('.production-date').value}))};
     const result=await productionRequest('preview',{booking},businessId);if(selectedId!==businessId)return;
-    const lines=result.jobs.map(j=>'Bin '+j.ordinal+': '+j.name+' — £'+(j.pricePence/100).toFixed(2)+' — '+j.frequencyType+(j.frequencyInterval?' / '+j.frequencyInterval:'')+' — emptying '+j.nextEmptyDate+' — '+(j.firstCleaningDate?'first clean '+j.firstCleaningDate:j.proposedCleaningDate?'proposed clean '+j.proposedCleaningDate+' / round '+j.proposedRound:SCHEDULE_REASONS[j.scheduleReason]||'first clean not verified'));
+    const lines=result.jobs.map(j=>'Bin '+j.ordinal+': '+j.name+' — £'+(j.pricePence/100).toFixed(2)+' — '+j.frequencyType+(j.frequencyInterval?' / '+j.frequencyInterval:'')+' — emptying '+j.nextEmptyDate+' — '+(j.firstCleaningDate?'first clean '+j.firstCleaningDate:j.proposedCleaningDate?'proposed clean '+j.proposedCleaningDate+' / round '+j.proposedRound+(j.scheduleReason!=='proposed_schedule_only'?' — '+(SCHEDULE_REASONS[j.scheduleReason]||'Review required'):''):SCHEDULE_REASONS[j.scheduleReason]||'first clean not verified'));
     productionOutput('production-result',['READ ONLY — no customer or job created','Customer: '+result.match,(result.existingOverlap===true?'Existing same-service job requires review':''),...lines,'Total: £'+((result.totalPricePence||0)/100).toFixed(2),'Booking not approved for production.'].filter(Boolean).join('\n'));
   }catch(e){if(selectedId===businessId)productionOutput('production-result',e.message,true);}
   finally{if(selectedId===businessId)button.disabled=false;}
@@ -1462,7 +1462,7 @@ el('production-preview').addEventListener('click',async()=>{
 el('production-history').addEventListener('click',async()=>{
   const businessId=selectedId;try{
     const r=await productionRequest('history',{},businessId);if(selectedId!==businessId)return;
-    const lines=r.bookings.flatMap(b=>[b.reference+' — '+b.state+(b.reason?' / '+b.reason:''),...b.jobs.map(j=>'  Bin '+j.ordinal+' — '+j.plan.name+' — '+j.state+(j.external_job_id?' / '+j.external_job_id:'')+(j.failure_code?' / '+j.failure_code:''))]);
+    const lines=r.bookings.flatMap(b=>[b.reference+' — '+b.state+(b.reason?' / '+b.reason:''),...b.jobs.map(j=>'  Bin '+j.ordinal+' — '+j.plan.name+' — '+(j.state==='verified'&&j.plan.scheduleBasis==='tested_squeegee_api_contract'?'Job created; schedule requested':j.state)+(j.external_job_id?' / '+j.external_job_id:'')+(j.failure_code?' / '+j.failure_code:''))]);
     productionOutput('production-history-result',lines.length?lines.join('\n'):'No production bookings recorded.');
   }catch(e){if(selectedId===businessId)productionOutput('production-history-result',e.message,true);}
 });
@@ -1496,8 +1496,16 @@ function scheduledButtons(){
  el('scheduled-refresh').disabled=scheduledBusy;
  el('scheduled-catalogue').disabled=!ready;
  el('scheduled-prepare').disabled=!(ready&&!scheduledRun&&scheduledCatalogueLoaded&&el('scheduled-prepare-ack').checked);
- el('scheduled-create-job').disabled=!(ready&&scheduledRun?.state==='ready'&&el('scheduled-job-ack').checked);
+ const next=scheduledRun?.jobs?.find(j=>j.status==='pending');
+ const nowParts=new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/London',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date());
+ const nowMap=Object.fromEntries(nowParts.map(p=>[p.type,p.value]));
+ const min=new Date(Date.parse(nowMap.year+'-'+nowMap.month+'-'+nowMap.day+'T12:00:00Z')+7*86400000).toISOString().slice(0,10);
+ const tooClose=!!next&&next.firstCleaningDate<min;
+ const movable=scheduledRun?.state==='ready'&&tooClose&&scheduledRun.jobs.filter(j=>j.frequencyType==='weeks').every(j=>j.status==='pending');
+ el('scheduled-move-dates').hidden=!movable;el('scheduled-move-dates').disabled=!(ready&&movable);
+ el('scheduled-create-job').disabled=!(ready&&scheduledRun?.state==='ready'&&!tooClose&&el('scheduled-job-ack').checked);
  el('scheduled-observe').disabled=!(ready&&canObserveScheduled(scheduledRun)&&el('scheduled-observe-ack').checked);
+ el('scheduled-observe-match').disabled=el('scheduled-observe').disabled;
  el('scheduled-cleanup').disabled=!(ready&&scheduledRun&&!scheduledRun.cleanup_confirmed_at&&['completed','review','customer_uncertain'].includes(scheduledRun.state)&&el('scheduled-cleanup-ack').checked);
 }
 function displayScheduled(run){
@@ -1511,6 +1519,8 @@ function displayScheduled(run){
  if(!run){productionOutput('scheduled-result','No scheduled test has been reserved. Load the catalogue to begin.');scheduledButtons();return;}
  const next=run.jobs.find(j=>j.status==='pending');
  const visible=run.jobs.find(j=>j.status==='visible');
+ const observedJob=run.jobs.find(j=>['visible','mismatch'].includes(j.status)&&j.externalJobId);
+ el('scheduled-expected').textContent=observedJob?'Job '+observedJob.ordinal+': '+observedJob.name+' — first clean '+observedJob.firstCleaningDate+' — '+(observedJob.frequencyType==='weeks'?'every 4 weeks':'one-off')+' — £0 — group '+observedJob.jobGroup:'';
  let lines=['Test reference: '+run.run_id,'Customer: '+run.customer_name+(run.customer_id?' / '+run.customer_id:''),'State: '+run.state.replace(/_/g,' ')];
  for(const j of run.jobs){
   lines.push('Job '+j.ordinal+' — '+j.name+' — £0 — '+j.firstCleaningDate+' — '+(j.frequencyType==='weeks'?'every 4 weeks':'one-off')+' — '+j.status+(j.externalJobId?' / '+j.externalJobId:''));
@@ -1550,6 +1560,14 @@ async function scheduledAction(action,fields){
  finally{if(selectedId===id){scheduledBusy=false;scheduledButtons();}}
 }
 el('scheduled-refresh').addEventListener('click',refreshScheduled);
+el('scheduled-move-dates').addEventListener('click',()=>{
+ if(!scheduledRun||!confirm('Move only the uncreated test jobs forward? Existing Squeegee jobs will not change.'))return;
+ void scheduledAction('move_pending_dates',{confirmation:'MOVE ONLY UNSENT TEST DATES',runId:scheduledRun.run_id,revision:scheduledRun.revision});
+});
+el('scheduled-observe-match').addEventListener('click',()=>{
+ if(!scheduledRun||!el('scheduled-observe-ack').checked)return;
+ void scheduledAction('observe',{observed:true,matchesExpected:true,runId:scheduledRun.run_id,revision:scheduledRun.revision});
+});
 el('scheduled-catalogue').addEventListener('click',async()=>{
  const id=selectedId;if(!id||scheduledBusy)return;
  scheduledBusy=true;scheduledButtons();

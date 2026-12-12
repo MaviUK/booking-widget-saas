@@ -221,16 +221,22 @@
   <div id="scheduled-job-step" class="field-stack" hidden>
     <label class="check"><input id="scheduled-job-ack" type="checkbox"> I approve creating this one real, scheduled £0 test job. It must not be visited, cleaned, invoiced or charged.</label>
     <button id="scheduled-create-job" type="button" class="button button-outline" disabled>Create next £0 test job</button>
+    <button id="scheduled-move-dates" type="button" class="button button-outline" hidden disabled>Move unsent test dates forward</button>
   </div>
   <div id="scheduled-observe-step" class="field-stack" hidden>
     <h3>Inspect this job directly in Squeegee</h3>
     <p class="hint">The API confirms the new job's identifier, service, price and group, but not its appointment or recurrence. Enter the actual values. Duration is set by Squeegee and is not a test requirement.</p>
+    <p id="scheduled-expected" class="hint"></p>
+    <label class="check"><input id="scheduled-observe-ack" type="checkbox"> I personally inspected this exact job in Squeegee.</label>
+    <button id="scheduled-observe-match" type="button" class="button button-outline" disabled>Job matches expected values</button>
+    <details><summary>Report different values instead</summary>
+    <div class="field-stack">
     <label>Actual first appointment date<input id="scheduled-observed-date" type="date"></label>
     <label>Actual frequency<select id="scheduled-observed-frequency"><option value="">Select actual frequency</option><option value="adhoc">Ad Hoc / One-off</option><option value="weeks">Every X weeks</option><option value="other">Other / unexpected</option></select></label>
     <label>Actual repeat interval (weeks, if recurring)<input id="scheduled-observed-interval" type="number" min="1" max="365"></label>
     <label>Does actual job group match?<select id="scheduled-observed-group"><option value="">Select</option><option value="yes">Yes</option><option value="no">No</option></select></label>
-    <label class="check"><input id="scheduled-observe-ack" type="checkbox"> I personally inspected this exact job in Squeegee.</label>
-    <button id="scheduled-observe" type="button" class="button button-outline" disabled>Record actual result</button>
+    <button id="scheduled-observe" type="button" class="button button-outline" disabled>Record different result</button>
+    </div></details>
   </div>
   <div id="scheduled-cleanup-step" class="field-stack" hidden>
     <p class="hint">Remove the dedicated customer and test jobs manually from Squeegee. This does not delete anything or unlock public bookings.</p>
@@ -296,6 +302,6 @@
       </div>
     </section>
   </main>
-  <script type="module" src="/assets/dashboard.js?v=stage5-scheduling"></script>
+  <script type="module" src="/assets/dashboard.js?v=stage5-writer"></script>
 </body>
 </html>
