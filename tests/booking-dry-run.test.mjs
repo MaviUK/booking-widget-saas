@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { dryRunSummary, validateTestDate, ukToday } from '../lib/booking-dry-run.mjs';
 
+// Keep preview fixtures relative to the current UK date; explicit boundary tests remain fixed.
+const futureDate = new Date(Date.parse(ukToday()+'T12:00:00Z')+7*86400000).toISOString().slice(0,10);
 const service = {
   id: 'standard-clean', name: 'Standard clean',
   pricePence: 1500, cadence: 'one_off',
@@ -14,7 +16,7 @@ const match = {
 };
 
 test('dry run keeps Squeegee writes disabled even for a matched customer with zero jobs', () => {
-  const r = dryRunSummary({ service, scheduledDate: '2026-12-04', match, subscriptionActive: true });
+  const r = dryRunSummary({ service, scheduledDate: futureDate, match, subscriptionActive: true });
   assert.equal(r.simulationOnly, true);
   assert.equal(r.approvedToWrite, false);
   assert.equal(r.status, 'review_required');
@@ -31,13 +33,13 @@ test('dry run keeps Squeegee writes disabled even for a matched customer with ze
 test('four-weekly and weekly frequencies are derived only from saved service', () => {
   let r = dryRunSummary({
     service: { ...service, cadence: 'four_weekly', pricePence: 500 },
-    scheduledDate: '2026-12-04', match
+    scheduledDate: futureDate, match
   });
   assert.equal(r.service.frequencyType, 'weeks');
   assert.equal(r.service.frequencyInterval, 4);
   assert.equal(r.service.pricePence, 500);
   r = dryRunSummary({
-    service: { ...service, cadence: 'weekly' }, scheduledDate: '2026-12-04', match
+    service: { ...service, cadence: 'weekly' }, scheduledDate: futureDate, match
   });
   assert.equal(r.service.frequencyInterval, 1);
 });
@@ -45,7 +47,7 @@ test('four-weekly and weekly frequencies are derived only from saved service', (
 test('exact duplicate always holds, never green-lights a write', () => {
   const result = dryRunSummary({
     service,
-    scheduledDate: '2026-12-04',
+    scheduledDate: futureDate,
     match: { ...match, jobCheck: { status: 'duplicate' } },
     subscriptionActive: true
   });
@@ -57,20 +59,20 @@ test('exact duplicate always holds, never green-lights a write', () => {
 test('unknown customer status and unreadable jobs hold for manual review', () => {
   for (const status of ['needs_review', 'not_found', 'reactivation_required']) {
     const result = dryRunSummary({
-      service, scheduledDate: '2026-12-04', match: { status, jobCheck: undefined }
+      service, scheduledDate: futureDate, match: { status, jobCheck: undefined }
     });
     assert.equal(result.status, 'held');
     assert.equal(result.approvedToWrite, false);
   }
   const badJobs = dryRunSummary({
-    service, scheduledDate: '2026-12-04',
+    service, scheduledDate: futureDate,
     match: { ...match, jobCheck: { status: 'unknown' } }
   });
   assert.ok(badJobs.warnings.includes('existing_jobs_unverified'));
 });
 
 test('unpaid subscription is flagged and does not bypass the write block', () => {
-  const r = dryRunSummary({ service, scheduledDate: '2026-12-04', match });
+  const r = dryRunSummary({ service, scheduledDate: futureDate, match });
   assert.ok(r.warnings.includes('subscription_not_active'));
   assert.ok(r.warnings.includes('squeegee_booking_writes_disabled'));
   assert.equal(r.approvedToWrite, false);
@@ -87,11 +89,11 @@ test('date must be real, not past, not over 90 days away', () => {
 test('invalid mapped service or price is rejected before a dry-run summary', () => {
   assert.throws(() => dryRunSummary({
     service: { ...service, squeegeeServiceId: 'untrusted-id' },
-    scheduledDate: '2026-12-04', match
+    scheduledDate: futureDate, match
   }), /mapping/);
   assert.throws(() => dryRunSummary({
     service: { ...service, pricePence: -1 },
-    scheduledDate: '2026-12-04', match
+    scheduledDate: futureDate, match
   }), /price/);
 });
 
@@ -103,7 +105,7 @@ test('UK date formatting stays in Europe/London through summer/winter switches',
 
 test('dry run includes exact whitelisted customer hold reason for a completed scan', () => {
   const r = dryRunSummary({
-    service, scheduledDate: '2026-12-04',
+    service, scheduledDate: futureDate,
     match: { status: 'needs_review', reason: 'identity_conflict', pagesScanned: 19 }
   });
   assert.equal(r.status, 'held');
@@ -115,7 +117,7 @@ test('dry run includes exact whitelisted customer hold reason for a completed sc
 });
 test('a 19-page incomplete scan is distinguishable from a customer conflict', () => {
   const r = dryRunSummary({
-    service, scheduledDate: '2026-12-04',
+    service, scheduledDate: futureDate,
     match: { status: 'needs_review', reason: 'scan_time_limit', pagesScanned: 19 }
   });
   assert.equal(r.match.reason, 'scan_time_limit');
@@ -124,7 +126,7 @@ test('a 19-page incomplete scan is distinguishable from a customer conflict', ()
 });
 test('job-check failure reason remains actionable but no existing customer details leak', () => {
   const r = dryRunSummary({
-    service, scheduledDate: '2026-12-04',
+    service, scheduledDate: futureDate,
     match: { status: 'matched', reason: 'property_and_name', pagesScanned: 19,
       jobCheck: { status: 'unknown', reason: 'jobs_not_included' } }
   });
@@ -134,7 +136,7 @@ test('job-check failure reason remains actionable but no existing customer detai
 });
 test('unrecognised or untrusted reason values cannot disclose personal data', () => {
   const r = dryRunSummary({
-    service, scheduledDate: '2026-12-04',
+    service, scheduledDate: futureDate,
     match: { status: 'needs_review', pagesScanned: 19,
       reason: 'customer@example.test',
       jobCheck: { status: 'unknown', reason: 'secret-identifier' } }

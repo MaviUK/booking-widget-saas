@@ -4,7 +4,7 @@ import { productionSqueegee } from '../../lib/production-squeegee.mjs';
 import { jobBaseline } from '../../lib/production-squeegee.mjs';
 import { ukToday } from '../../lib/booking-dry-run.mjs';
 import { UUID } from '../../lib/production-engine.mjs';
-import { buildScheduledTest,credentialHash,dedicatedCustomerMatches,knownTestJobs,nextScheduledJob,scheduledTestPayload,markJob,verifyObservation,readNewTestJob,JOB_ACK,CLEANUP_ACK } from '../../lib/scheduled-test.mjs';
+import { buildScheduledTest,credentialHash,dedicatedCustomerMatches,knownTestJobs,nextScheduledJob,scheduledTestPayload,markJob,observationJob,verifyObservation,readNewTestJob,JOB_ACK,CLEANUP_ACK } from '../../lib/scheduled-test.mjs';
 
 const ledgerPath=id=>'/scheduled_booking_tests?business_id=eq.'+id;
 const getRun=async id=>(await db(ledgerPath(id)))[0]||null;
@@ -121,16 +121,16 @@ export default async req=>{
    }catch{return result(await markReview(id,run,'review','job_write_or_readback_uncertain',{jobs:markJob(run,job.ordinal,{status:'uncertain',...(jobId?{externalJobId:jobId}:{})})}),202);}
   }
   if(body.action==='observe'){
-   if(run.state!=='job_visible'||body.runId!==run.run_id||body.revision!==run.revision)return response({error:'Refresh the current visible job first.'},409);
-   const job=run.jobs.find(j=>j.status==='visible');
+   if(body.runId!==run.run_id||body.revision!==run.revision)return response({error:'Refresh the current visible job first.'},409);
+   const job=observationJob(run);
    if(!job)return response({error:'No visible test job to inspect.'},409);
    let observed;
    try{observed=verifyObservation(job,body);}catch(e){return response({error:e.message},422);}
    const reader=productionSqueegee(key);
    try{knownTestJobs(await reader.getCustomer(run.customer_id),run);}catch{return result(await markReview(id,run,'review','dedicated_customer_or_baseline_changed'),202);}
-   const jobs=markJob(run,job.ordinal,{status:observed.verified?'verified':'mismatch',observation:observed.observation,mismatches:observed.mismatches});
+   const jobs=markJob(run,job.ordinal,{status:observed.verified?'verified':'mismatch',observation:observed.observation,mismatches:observed.mismatches,...(job.observation?{previousObservations:[...(job.previousObservations||[]),{...job.observation,mismatches:job.mismatches||[]}].slice(-20)}:{})});
    return result(await transition(id,run,{jobs,state:observed.verified?(jobs.every(j=>j.status==='verified')?'completed':'ready'):'review',
-    failure_code:observed.verified?null:'manual_schedule_or_duration_mismatch'}));
+    failure_code:observed.verified?null:'manual_schedule_mismatch'}));
   }
   if(body.action==='cleanup'){
    if(body.confirmation!==CLEANUP_ACK||body.acknowledged!==true||body.runId!==run.run_id||body.revision!==run.revision||!['completed','review','customer_uncertain'].includes(run.state))return response({error:'Confirm manual cleanup of this exact completed or held test.'},409);
