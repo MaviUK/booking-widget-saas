@@ -188,8 +188,6 @@
     <label>Non-operational test group<select id="scheduled-group"><option value="">Load groups first</option></select></label>
     <label>First test date (at least 7 days ahead)<input id="scheduled-date-one" type="date"></label>
     <label>Different second test date<input id="scheduled-date-two" type="date"></label>
-    <label>Expected one-off duration (minutes)<input id="scheduled-minutes-one" type="number" min="1" max="480" step="1"></label>
-    <label>Expected recurring duration (minutes)<input id="scheduled-minutes-recurring" type="number" min="1" max="480" step="1"></label>
     <label class="check"><input id="scheduled-prepare-ack" type="checkbox"> I control this unused test address, have selected a non-operational group, approve creating one real test customer and will remove all test records.</label>
     <button id="scheduled-prepare" type="button" class="button button-outline" disabled>Create dedicated test customer</button>
   </div>
@@ -200,11 +198,10 @@
   </div>
   <div id="scheduled-observe-step" class="field-stack" hidden>
     <h3>Inspect this job directly in Squeegee</h3>
-    <p class="hint">The API confirms the new job's identifier, service, price and group, but not its appointment or recurrence. Enter the actual values, not the expected ones.</p>
+    <p class="hint">The API confirms the new job's identifier, service, price and group, but not its appointment or recurrence. Enter the actual values. Duration is set by Squeegee and is not a test requirement.</p>
     <label>Actual first appointment date<input id="scheduled-observed-date" type="date"></label>
-    <label>Actual frequency<select id="scheduled-observed-frequency"><option value="">Select actual frequency</option><option value="adhoc">One-off</option><option value="weeks">Every X weeks</option><option value="other">Other / unexpected</option></select></label>
+    <label>Actual frequency<select id="scheduled-observed-frequency"><option value="">Select actual frequency</option><option value="adhoc">Ad Hoc / One-off</option><option value="weeks">Every X weeks</option><option value="other">Other / unexpected</option></select></label>
     <label>Actual repeat interval (weeks, if recurring)<input id="scheduled-observed-interval" type="number" min="1" max="365"></label>
-    <label>Actual job duration (minutes)<input id="scheduled-observed-minutes" type="number" min="1" max="480"></label>
     <label>Does actual job group match?<select id="scheduled-observed-group"><option value="">Select</option><option value="yes">Yes</option><option value="no">No</option></select></label>
     <label class="check"><input id="scheduled-observe-ack" type="checkbox"> I personally inspected this exact job in Squeegee.</label>
     <button id="scheduled-observe" type="button" class="button button-outline" disabled>Record actual result</button>
@@ -273,6 +270,6 @@
       </div>
     </section>
   </main>
-  <script type="module" src="/assets/dashboard.js?v=stage4-scheduled-verification"></script>
+  <script type="module" src="/assets/dashboard.js?v=stage4-no-duration-20261212"></script>
 </body>
 </html>
