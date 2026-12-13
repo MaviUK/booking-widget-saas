@@ -59,7 +59,7 @@ export function acceptRoundRecord(s,row){
    if(j.frequencyType!==2||!Number.isInteger(interval)||interval<1||interval>8||(s.cycleWeeks%interval!==0&&interval%s.cycleWeeks!==0)){s.unsupportedJobs++;continue;}
    s.weeklyJobs++;
    if(!job||id(key)!==job||id(j.customerId)!==customer){s.invalidIdentityJobs++;s.unsupportedJobs++;continue;}
-   if(!sector){s.missingSectorJobs++;s.unsupportedJobs++;continue;}
+   if(!sector)s.missingSectorJobs++; // Still valuable for learning the group-wide rota.
    if(s.jobs.has(job)||reference.conflict){s.conflictingJobs.add(job);continue;}
    if(!group)s.missingGroupJobs++;
    s.jobs.set(job,{customer,sector,group,interval});
@@ -120,7 +120,7 @@ function addToSet(map,key,value){
 export function finishRoundAnalysis(s,groups){
  if(!s.records||!s.activeCustomers)throw Error('No active Squeegee customer records were found.');
  const known=new Map(groups.filter(g=>id(g.id)).map(g=>[g.id.toLowerCase(),String(g.description||'').slice(0,100)]));
- const roundEvidence=new Map(),cells=new Map(),roundPatterns=[];
+ const roundEvidence=new Map(),cells=new Map(),uncertainCells=new Set(),roundPatterns=[];
  let matchedJobs=0,unknownGroups=0,unreliableJobs=0,unresolvedGroups=0,noDates=0;
  let uncertainRounds=0,ignoredExceptionVisits=0,outsideCycleJobs=0,ambiguousJobPatterns=0;
  // Stage one: collect independent recurring-phase evidence across ALL areas.
@@ -164,7 +164,18 @@ export function finishRoundAnalysis(s,groups){
   const normal=key&&votes>=MIN_EVIDENCE&&share>=MIN_ROUND_SHARE&&(!ranked[1]||ranked[1][1]<votes)?e.patterns.get(key):null;
   const info={groupId:group,label:known.get(group),status:normal?'detected':'review',customers:total,support:votes,share:Math.round(share*100),exceptionVisits:0};
   if(!normal){
-   uncertainRounds++;unreliableJobs+=e.jobs.length;roundPatterns.push(info);continue;
+   uncertainRounds++;unreliableJobs+=e.jobs.length;
+   // A sparse/ambiguous group might legitimately serve the same area
+   // at this time. It cannot create a rule, but blocks a conflicting
+   // confident group from being assigned there automatically.
+   for(const {job:j,patterns,recentEnough} of e.jobs){
+    if(!j.sector)continue;
+    for(const p of patterns.values()){
+     if(!recentEnough(p.dates.at(-1)))continue;
+     for(const week of p.weeks)uncertainCells.add(j.sector+'|'+week+'|'+p.day);
+    }
+   }
+   roundPatterns.push(info);continue;
   }
   info.weeks=normal.weeks;info.day=normal.day;
   for(const {job:j,patterns,recentEnough} of e.jobs){
@@ -178,6 +189,7 @@ export function finishRoundAnalysis(s,groups){
     outsideCycleJobs++;unreliableJobs++;continue;
    }
    matchedJobs++;
+   if(!j.sector)continue;
    for(const week of normal.weeks){
     const cellKey=j.sector+'|'+week+'|'+normal.day;
     if(!cells.has(cellKey))cells.set(cellKey,{sector:j.sector,week,day:normal.day,groups:new Map()});
@@ -187,8 +199,8 @@ export function finishRoundAnalysis(s,groups){
   roundPatterns.push(info);
  }
  const rules=[];let ambiguous=0,lowEvidence=0;
- for(const cell of cells.values()){
-  if(cell.groups.size!==1){ambiguous++;continue;}
+ for(const [cellKey,cell] of cells){
+  if(cell.groups.size!==1||uncertainCells.has(cellKey)){ambiguous++;continue;}
   const [[group,customers]]=cell.groups;
   if(customers.size<MIN_EVIDENCE){lowEvidence++;continue;}
   rules.push({sector:cell.sector,week:cell.week,day:cell.day,groupId:group,label:known.get(group),evidence:customers.size});
@@ -196,5 +208,5 @@ export function finishRoundAnalysis(s,groups){
  rules.sort((a,b)=>a.sector.localeCompare(b.sector)||a.week-b.week||a.day-b.day||a.groupId.localeCompare(b.groupId));
  roundPatterns.sort((a,b)=>a.label.localeCompare(b.label,undefined,{numeric:true})||a.groupId.localeCompare(b.groupId));
  if(rules.length>MAX_BACKUP_RULES)throw Error('More than 300 reliable area/day rules were found. This version needs a smaller coverage configuration.');
- return {detectorVersion:BACKUP_DETECTOR_VERSION,asOf:s.asOf,cycleWeeks:s.cycleWeeks,anchorMonday:s.anchorMonday,rules,roundPatterns,summary:{activeCustomers:s.activeCustomers,missingPostcodes:s.missingPostcodes,eligibleJobs:s.jobs.size,matchedJobs,unknownGroups,unreliableJobs,unsupportedJobs:s.unsupportedJobs,activeJobs:s.activeJobs,weeklyJobs:s.weeklyJobs,missingGroupJobs:s.missingGroupJobs,invalidIdentityJobs:s.invalidIdentityJobs,missingSectorJobs:s.missingSectorJobs,recentOccurrences:s.recentOccurrences,occurrenceIdentityRejected:s.occurrenceIdentityRejected,liveResolved:s.liveResolved,liveConflicts:s.liveConflicts,unresolvedGroups,noDates,ambiguous,lowEvidence,normalRounds:roundPatterns.length-uncertainRounds,uncertainRounds,ignoredExceptionVisits,outsideCycleJobs,ambiguousJobPatterns}};
+ return {detectorVersion:BACKUP_DETECTOR_VERSION,asOf:s.asOf,cycleWeeks:s.cycleWeeks,anchorMonday:s.anchorMonday,rules,roundPatterns,summary:{activeCustomers:s.activeCustomers,missingPostcodes:s.missingPostcodes,eligibleJobs:s.jobs.size,matchedJobs,unknownGroups,unreliableJobs,unsupportedJobs:s.unsupportedJobs,activeJobs:s.activeJobs,weeklyJobs:s.weeklyJobs,missingGroupJobs:s.missingGroupJobs,invalidIdentityJobs:s.invalidIdentityJobs,missingSectorJobs:s.missingSectorJobs,recentOccurrences:s.recentOccurrences,occurrenceIdentityRejected:s.occurrenceIdentityRejected,liveResolved:s.liveResolved,liveConflicts:s.liveConflicts,unresolvedGroups,noDates,ambiguous,lowEvidence,normalRounds:roundPatterns.length-uncertainRounds,uncertainRounds,uncertainAreaSlots:uncertainCells.size,ignoredExceptionVisits,outsideCycleJobs,ambiguousJobPatterns}};
 }

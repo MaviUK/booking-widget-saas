@@ -36,7 +36,7 @@ test('conflicting groups, low evidence, unknown groups and shifted dates do not 
  seed(s,4,'BT20 4BB',id(2));seed(s,5,'BT19 1AA');seed(s,6,'BT23 4AA',id(99));
  seed(s,7,'BT22 1AA',id(1),{},['2026-11-09','2026-12-08']);
  const p=finishRoundAnalysis(s,groups);
- assert.equal(p.rules.length,0);assert.equal(p.summary.uncertainRounds,1);assert.equal(p.summary.ambiguous,0);assert.equal(p.summary.lowEvidence,0);assert.equal(p.summary.unknownGroups,1);assert.ok(p.summary.unreliableJobs>=2);
+ assert.equal(p.rules.length,0);assert.equal(p.summary.uncertainRounds,1);assert.equal(p.summary.ambiguous,1);assert.equal(p.summary.lowEvidence,2);assert.equal(p.summary.unknownGroups,1);assert.equal(p.summary.unreliableJobs,1);
 });
 test('multiple bins from the same property count as one customer, and inactive jobs do not vote',()=>{
  const s=state(),customer=id(101);
@@ -134,4 +134,26 @@ test('an older approved detection is retained but cannot allocate a new booking 
  assert.equal(saved.rounds.length,current.rounds.length);
  assert.equal(calculateSchedule(saved,'2027-01-04',groups,{today,postcode:'BT20 4AA'}).reason,'backup_reanalysis_required');
  assert.equal(calculateSchedule(current,'2027-01-04',groups,{today,postcode:'BT20 4AA'}).jobGroup,id(1));
+});
+
+test('jobs without a postcode still help establish the normal round but cannot create area rules',()=>{
+ const s=state();
+ for(let n=1;n<=4;n++)seed(s,n,'unknown postcode',id(1));
+ for(let n=5;n<=7;n++)seed(s,n,'BT20 4AA',id(1));
+ const p=finishRoundAnalysis(s,groups);
+ assert.equal(p.summary.missingSectorJobs,4);assert.equal(p.roundPatterns[0].support,7);
+ assert.equal(p.rules.length,1);assert.equal(p.rules[0].evidence,3);
+});
+test('several jobs for the same customer cannot outvote distinct customers with normal dates',()=>{
+ const s=state();for(let n=1;n<=5;n++)seed(s,n,'BT20 4AA',id(1));
+ const customer=id(199),jobs={};
+ for(let n=1;n<=20;n++){
+  const job=id(500+n);
+  jobs[job]={_id:job,customerId:customer,jobGroup:id(1),frequencyType:2,frequencyInterval:4};
+  for(const date of ['2026-10-26','2026-11-23'])acceptRoundRecord(s,{resourceType:'joboccurrences',_id:job+date,jobId:job,customerId:customer,status:1,isoDueDate:date});
+ }
+ acceptRoundRecord(s,{resourceType:'customers',_id:customer,state:'active',address:'12 Example Road BT20 4AA',jobs});
+ const p=finishRoundAnalysis(s,groups);
+ assert.equal(p.roundPatterns[0].support,5);assert.equal(p.roundPatterns[0].customers,6);
+ assert.equal(p.rules.length,1);assert.equal(p.rules[0].week,1);assert.equal(p.rules[0].evidence,5);
 });
