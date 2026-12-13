@@ -1784,16 +1784,38 @@ el('backup-round-analyze').addEventListener('click',async()=>{
   const result=await admin('POST',{action:'list_squeegee_job_groups',businessId:b.id});
   if(!current()){if(run===backupRun)finish();return;}
   if(!result.jobGroups?.length)throw Error('No current Squeegee rounds found.');
-  const worker=new Worker('/assets/backup-round-worker.js?v=backup-reader-20261213',{type:'module'});backupWorker=worker;
-  worker.onmessage=e=>{
+  const worker=new Worker('/assets/backup-round-worker.js?v=backup-round-match-20261213',{type:'module'});backupWorker=worker;
+  let liveLookupStarted=false;
+  worker.onmessage=async e=>{
    if(!current()){worker.terminate();if(run===backupRun)finish();return;}
    const m=e.data||{};
    if(m.type==='progress'){status.textContent=m.stage;el('backup-round-progress').value=m.percent;return;}
+   if(m.type==='need-live-rounds'&&!liveLookupStarted){
+    liveLookupStarted=true;
+    try{
+     const assignments=[];let pagedRequestId=null,complete=false;
+     for(let page=1;page<=45;page++){
+      if(!current())return;
+      status.textContent='Reading current Squeegee round assignments (page '+page+')…';
+      const token=await accessToken();
+      if(!current())return;
+      const r=await fetch('/api/round-assignments',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},cache:'no-store',body:JSON.stringify({businessId:b.id,page,pagedRequestId}),signal:AbortSignal.timeout(20000)});
+      const d=await r.json();
+      if(!r.ok||!Array.isArray(d.assignments)||typeof d.hasMore!=='boolean')throw Error('Round lookup incomplete.');
+      assignments.push(...d.assignments);
+      if(assignments.length>100000)throw Error('Round lookup too large.');
+      if(!d.hasMore){complete=true;break;}
+      pagedRequestId=d.pagedRequestId;
+     }
+     if(current())worker.postMessage({type:'live-rounds',ok:complete,assignments:complete?assignments:[]});
+    }catch{if(current())worker.postMessage({type:'live-rounds',ok:false});}
+    return;
+   }
    if(m.type==='error'){finish();status.textContent=m.message+' (Diagnostic '+(m.code||'BK00')+')';return;}
    if(m.type==='complete'){
     finish();backupProposal=m.result;const s=backupProposal.summary;
     status.textContent=backupProposal.rules.length?'Backup analysed locally. Review the detected rounds.':'No unambiguous postcode-sector rounds detected. Check the backup and cycle, or configure rounds manually.';
-    el('backup-round-summary').textContent='Backup '+backupProposal.asOf+' · week 1 starts '+backupProposal.anchorMonday+' · '+s.activeCustomers+' active customers · '+s.matchedJobs+' jobs with recent schedule evidence · '+backupProposal.rules.length+' suggested rules · '+s.ambiguous+' conflicting area/day slots · '+s.lowEvidence+' slots with too little evidence · '+s.missingPostcodes+' customers without a recognized postcode · '+s.unknownGroups+' jobs with unavailable groups.';
+    el('backup-round-summary').textContent='Backup '+backupProposal.asOf+' · week 1 starts '+backupProposal.anchorMonday+' · '+s.activeCustomers+' active customers · '+s.matchedJobs+' jobs with recent schedule evidence · '+backupProposal.rules.length+' suggested rules · '+s.ambiguous+' conflicting area/day slots · '+s.lowEvidence+' slots with too little evidence · '+s.missingPostcodes+' customers without a recognized postcode · '+s.unknownGroups+' jobs with unavailable groups. '+s.activeJobs+' active job records · '+s.weeklyJobs+' compatible weekly jobs · '+s.eligibleJobs+' eligible job IDs · '+s.recentOccurrences+' recent dated occurrences · '+s.missingGroupJobs+' missing backup round IDs · '+s.liveResolved+' matched via current Squeegee · '+s.unresolvedGroups+' still without round IDs · '+s.invalidIdentityJobs+' invalid job identities · '+s.noDates+' jobs without matching visit dates'+(s.liveLookup==='unavailable'?' · current Squeegee lookup incomplete; missing rounds held for review':'')+'.';
     el('backup-round-proposal').hidden=false;
     el('backup-round-apply').disabled=!backupProposal.rules.length;
     renderBackupTable(el('backup-round-table'),backupProposal.rules,true);

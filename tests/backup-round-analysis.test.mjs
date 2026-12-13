@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {makeRoundState,acceptRoundRecord,finishRoundAnalysis,postcodeSector,backupFresh,slotFor} from '../assets/backup-round-analysis.js';
+import {makeRoundState,acceptRoundRecord,finishRoundAnalysis,postcodeSector,backupFresh,slotFor,reconcileLiveGroups} from '../assets/backup-round-analysis.js';
 import {normaliseSchedule,calculateSchedule,bindCurrentRounds} from '../assets/scheduling.js';
 import {createScheduleResolver} from '../lib/production-schedule.mjs';
 import {defaultSettings,normaliseSettings,publicSettings} from '../lib/core.mjs';
@@ -67,4 +67,29 @@ test('booking planner uses postcode without allowing live writes; incompatible r
  assert.equal(r.verified,false);assert.equal(r.jobGroup,id(2));assert.equal(r.reason,'cadence_not_verified');
  const weekly=resolver({service:{cadence:'weekly'},nextEmptyDate:'2027-01-04',booking:{postcode:'BT21 0AA'}});
  assert.equal(weekly.reason,'recurrence_round_conflict');assert.equal(weekly.verified,false);
+});
+
+test('backup jobs without round IDs remain eligible and are reconciled only by exact current customer/job identity',()=>{
+ const s=state(),live=[];
+ for(let n=1;n<=3;n++){const a=seed(s,n,'BT20 4AA',null);live.push({jobId:a.job,customerId:a.customer,groupId:id(1)});}
+ assert.equal(s.jobs.size,3);assert.equal(s.missingGroupJobs,3);assert.equal(finishRoundAnalysis(s,groups).rules.length,0);
+ reconcileLiveGroups(s,live);
+ const p=finishRoundAnalysis(s,groups);
+ assert.equal(p.rules.length,1);assert.equal(p.summary.liveResolved,3);assert.equal(p.summary.unresolvedGroups,0);
+ assert.equal(p.rules[0].groupId,id(1));assert.equal(p.rules[0].evidence,3);
+});
+test('live group disagreement or wrong customer is held, and alternative explicit round ID is supported',()=>{
+ const s=state();
+ const a=seed(s,1,'BT20 4AA',null,{jobGroupId:id(1)});
+ seed(s,2,'BT20 4AA',id(1));const c=seed(s,3,'BT20 4AA',null);
+ reconcileLiveGroups(s,[{jobId:a.job,customerId:a.customer,groupId:id(2)},{jobId:c.job,customerId:id(99),groupId:id(1)}]);
+ assert.equal(s.liveConflicts,2);assert.equal(finishRoundAnalysis(s,groups).rules.length,0);
+});
+test('standalone occurrence UUID is accepted with the explicit stable job, customer and due date',()=>{
+ const s=state();
+ for(let n=1;n<=3;n++){
+  const a=seed(s,n,'BT20 4AA',id(1),{},[]);
+  acceptRoundRecord(s,{resourceType:'joboccurrences',_id:id(900+n),jobId:a.job,customerId:a.customer,status:1,isoDueDate:'2026-12-07'});
+ }
+ assert.equal(finishRoundAnalysis(s,groups).rules.length,1);
 });

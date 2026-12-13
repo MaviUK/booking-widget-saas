@@ -1,10 +1,12 @@
 // Only the aggregate proposal is posted back to the dashboard.
 // The archive, addresses, customer names and IDs never leave this worker.
 import SevenZip from './vendor/sqg-7zip/7zz.es6.js';
-import {makeRoundState,acceptRoundRecord,finishRoundAnalysis,backupFresh} from './backup-round-analysis.js';
+import {makeRoundState,acceptRoundRecord,finishRoundAnalysis,backupFresh,reconcileLiveGroups} from './backup-round-analysis.js';
 import {MAX_ARCHIVE,BackupDiagnostic,findBackupDataFile,expandedSizeLabel,backupDiagnostic} from './backup-archive-safety.js';
 const emit=(stage,percent)=>self.postMessage({type:'progress',stage,percent});
 const MAGIC=[0x37,0x7a,0xbc,0xaf,0x27,0x1c];
+let liveReply=null;
+function requestLiveGroups(){return new Promise(resolve=>{liveReply=resolve;self.postMessage({type:'need-live-rounds'});});}
 function parseRow(line,state){
  let t=line.trim();if(!t||t==='['||t===']')return;
  if(t.startsWith('['))t=t.slice(1).trim();
@@ -58,9 +60,19 @@ async function analyze(file,cycleWeeks,groups,stage){
  }finally{FS.close(handle);FS.unlink(pathname);}
  stage.name='analysis';emit('Reviewing detected rounds',95);
  if(!state.activeCustomers)throw new BackupDiagnostic('BK10','No active customer records were detected. Check that this is a complete backup from your connected Squeegee account.');
- return finishRoundAnalysis(state,groups);
+ let liveLookup='not_needed';
+ if(state.missingGroupJobs>0){
+  emit('Matching recurring job IDs to current Squeegee rounds',96);
+  const reply=await requestLiveGroups();
+  if(reply.ok===true&&Array.isArray(reply.assignments)&&reply.assignments.length<=100000){reconcileLiveGroups(state,reply.assignments);liveLookup='complete';}
+  else liveLookup='unavailable';
+ }
+ const outcome=finishRoundAnalysis(state,groups);
+ outcome.summary.liveLookup=liveLookup;
+ return outcome;
 }
 self.onmessage=async e=>{
+ if(e.data?.type==='live-rounds'){if(liveReply){const resolve=liveReply;liveReply=null;resolve(e.data);}return;}
  const stage={name:'file'};
  try{
   const {file,cycleWeeks,groups}=e.data||{};
