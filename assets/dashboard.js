@@ -1,3 +1,4 @@
+import { setupEmailPanel } from './email-panel.js?v=emails-live-20261213';
 import { normaliseSchedule, WEEKDAYS, SCHEDULE_REASONS } from './scheduling.js?v=backup-rounds-20261213';
 import { PREVIEW_REQUEST, PREVIEW_RESULT, isPreviewFrameMessage } from './preview-bridge.js?v=backup-rounds-20261213';
 import { parseAuthRedirect, passwordValidationError, recoveryEndpoint } from './auth-recovery.js';
@@ -5,7 +6,7 @@ import { eligibleSqueegeeJobChoices } from './test-job-choices.js?v=full-catalog
 import { MAX_SERVICES, makeServiceDrafts, newServiceDraft, changeServiceMapping, serviceSettingsFromDrafts } from './service-designer.js?v=subcategory-20261129';
 import { bookingLayoutSettings, designerLayoutValue, layoutFromDesignerChoice, cleanGroup, DEFAULT_GROUP_LABEL, DEFAULT_SUBGROUP_LABEL, DEFAULT_FREQUENCY_LABEL, MAX_GROUP_LENGTH, presentationSettings, availableSelectionOrders } from './booking-layout.js?v=flex-designer-20261129';
 import { FREQUENCY_TYPES, MAX_INTERVAL, readFrequency, frequencyLabel } from './frequency.js?v=flex-frequency-20261129';
-import { DASHBOARD_TABS, applyDashboardTab, keyboardTab } from './dashboard-tabs.js?v=stage5-scheduling';
+import { DASHBOARD_TABS, applyDashboardTab, keyboardTab } from './dashboard-tabs.js?v=emails-live-20261213';
 const el = (id) => document.getElementById(id);
 let client = null;
 let account = null;
@@ -28,6 +29,7 @@ let draftBusinessId = null;
 let savedDraftFingerprint = null;
 let savingSettings = false;
 let scheduleCatalogue=[],scheduleCatalogueKey=null,scheduleStoredRounds=[];
+const emailPanel=setupEmailPanel({el,getBusiness:()=>selected(),getToken:accessToken,isSignedIn:()=>!!account});
 
 function draftFingerprint() {
   const fields = Array.from(el('settings-form').querySelectorAll('input[id^="form-"],select[id^="form-"],textarea[id^="form-"]'))
@@ -47,6 +49,7 @@ function updateDraftStatus() {
 }
 function selectDashboardTab(value, scroll = false, focus = false) {
   activeTab = applyDashboardTab(el,value);
+  if(activeTab==='emails')void emailPanel.show();
   updateDraftStatus();
   if (scroll && !el('business-editor').hidden) {
     const anchor = el('dashboard-tab-anchor');
@@ -56,7 +59,7 @@ function selectDashboardTab(value, scroll = false, focus = false) {
   if (focus) el('tab-' + activeTab).focus({preventScroll:true});
 }
 function mayDiscardSettings() {
-  return !hasUnsavedSettings() || confirm('You have unsaved form settings. Leave this business without saving?');
+  return (!hasUnsavedSettings() || confirm('You have unsaved form settings. Leave this business without saving?')) && emailPanel.mayLeave();
 }
 function revealInvalidSettings() {
   const invalid = Array.from(el('settings-form').elements)
@@ -138,6 +141,7 @@ function processEmailConfirmation() {
   return 'signed_in';
 }
 function logOut() {
+  emailPanel.clear();
   resetBackupAnalysis();
   account = null;
   recoveryMode = false;
@@ -513,6 +517,7 @@ function render(resetSettings = false) {
   el('empty-business').hidden = !!selectedId;
   el('business-picker').disabled = !selectedId || savingSettings;
   const b = selected();
+  emailPanel.selectBusiness(b?.id||null);
   if (!b) return;
   const s = b.settings;
   renderProductionPanel(b);
