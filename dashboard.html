@@ -163,6 +163,7 @@
 <div id="schedule-fields" class="field-stack" hidden>
   <div class="field-row"><label>Clean after bin collection<select id="form-schedule-delay"><option value="0">Same day</option><option value="1">Next day</option><option value="2">2 days later</option><option value="3">3 days later</option><option value="4">4 days later</option><option value="5">5 days later</option><option value="6">6 days later</option></select></label>
   <label>How often does your round cycle repeat?<select id="form-schedule-cycle"><option value="1">Every week</option><option value="2">Every 2 weeks</option><option value="3">Every 3 weeks</option><option value="4">Every 4 weeks</option><option value="5">Every 5 weeks</option><option value="6">Every 6 weeks</option><option value="7">Every 7 weeks</option><option value="8">Every 8 weeks</option></select></label></div>
+  <label>How often are customers' bins emptied?<select id="form-collection-cycle"><option value="0">Only the reported emptying date (no lookahead)</option><option value="1">Every week</option><option value="2">Every 2 weeks</option><option value="3">Every 3 weeks</option><option value="4">Every 4 weeks</option><option value="5">Every 5 weeks</option><option value="6">Every 6 weeks</option><option value="7">Every 7 weeks</option><option value="8">Every 8 weeks</option></select><small>Set this separately from your cleaning rota. For fortnightly collections and a four-weekly cleaning rota, choose Every 2 weeks. BookingKit checks the next collection dates until an approved round matches. Leave as reported date only if collection cycles vary or are unknown.</small></label>
   <label id="schedule-anchor-label" hidden>Monday starting week 1<input id="form-schedule-anchor" type="date"><small>Pick a known Monday in your rota. This is the reference for every later week.</small></label>
   <label class="check"><input id="form-schedule-same-day" type="checkbox"> Allow new bookings for a clean today</label>
   <div id="backup-round-panel" class="mapping-block field-stack" hidden>
@@ -193,7 +194,7 @@
     <p id="schedule-round-status" class="hint" role="status">Load rounds from your verified Squeegee account.</p>
     <div id="schedule-grid" class="schedule-grid"></div>
   </div>
-  <label>Unavailable cleaning dates (optional)<textarea id="form-schedule-blocked" rows="4" maxlength="1400" placeholder="2027-01-01&#10;2027-03-29"></textarea><small>One YYYY-MM-DD date per line. These dates are held for review, not moved automatically. Use for holidays and closures.</small></label>
+  <label>Unavailable cleaning dates (optional)<textarea id="form-schedule-blocked" rows="4" maxlength="1400" placeholder="2027-01-01&#10;2027-03-29"></textarea><small>One YYYY-MM-DD date per line. These dates are never used. When a bin collection cycle is configured, later eligible collections may be checked instead. Use for holidays and closures.</small></label>
   <p class="hint">Save your settings, then use Preview to see each proposed cleaning date and round. These calculations do not yet enable live Squeegee bookings.</p>
 </div></div></div></section>
           <section id="pane-appearance" class="dashboard-pane" role="tabpanel" aria-labelledby="tab-appearance" hidden>
@@ -382,6 +383,6 @@
       </div>
     </section>
   </main>
-  <script type="module" src="/assets/dashboard.js?v=local-towns-v5"></script>
+  <script type="module" src="/assets/dashboard.js?v=next-clean-v1"></script>
 </body>
 </html>

@@ -31,3 +31,12 @@ test('approval checks current service and group catalogue',()=>{
  assert.throws(()=>validateActivationMappings(settings,[{id:id(3)}],groups,contract));
  assert.throws(()=>validateActivationMappings(settings,[{id:id(3)},{id:id(4)}],[groups[0]],contract));
 });
+
+test('search skips a candidate whose recurring cadence does not fit the fixed round',()=>{
+ const schedule={...settings.schedule,collectionCycleWeeks:2,rounds:[{week:1,day:1,groupId:id(1)},{week:3,day:1,groupId:id(2)}]};
+ const p=createScheduleResolver({...settings,schedule},groups,{today:'2026-12-07'})({service:recurring,nextEmptyDate:'2026-12-07'});
+ assert.equal(p.date,'2026-12-08');
+ const everyTwo={...recurring,cadence:'custom',frequencyType:'weeks',frequencyInterval:2};
+ const q=createScheduleResolver({...settings,schedule:{...schedule,rounds:[{week:1,day:1,groupId:id(1)},{week:2,day:1,groupId:id(2)},{week:4,day:1,groupId:id(2)}],collectionCycleWeeks:1}},groups,{today:'2026-12-07'})({service:everyTwo,nextEmptyDate:'2026-12-07'});
+ assert.equal(q.date,'2026-12-15');assert.equal(q.jobGroup,id(2));
+});

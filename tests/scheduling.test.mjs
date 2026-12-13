@@ -58,3 +58,13 @@ test('job group catalogue is read-only, returns bounded identifiers and labels',
  assert.deepEqual(result,groups);
  await assert.rejects(getSqueegeeJobGroups('fake',async()=>({ok:true,json:async()=>({success:false,data:[]})})));
 });
+
+test('fortnightly bin collections find a later suitable cleaning round, not an unrelated weekday',()=>{
+ const s={...policy,collectionCycleWeeks:2,delayDays:1,rounds:[{week:3,day:1,groupId:id(11)}]};
+ const p=calc('2026-10-19',s);
+ assert.equal(p.date,'2026-11-03');assert.equal(p.matchedEmptyDate,'2026-11-02');assert.equal(p.jobGroup,id(11));
+ assert.equal(calc('2026-10-20',s).reason,'no_matching_collection_round');
+ assert.equal(calc('2026-10-19',{...s,collectionCycleWeeks:0}).reason,'no_round_for_cleaning_day');
+ assert.equal(calc('2026-10-19',{...s,blockedDates:['2026-11-03']}).date,'2026-12-01');
+ assert.throws(()=>normaliseSchedule({...s,collectionCycleWeeks:9}));
+});

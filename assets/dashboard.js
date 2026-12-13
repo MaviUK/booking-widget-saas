@@ -1,6 +1,6 @@
 import {setupProgress,setupKey,previewKey,previewOutcome,SETUP_STEPS} from './onboarding.js?v=local-towns-v5';
 import { setupEmailPanel } from './email-panel.js?v=emails-live-20261213';
-import { normaliseSchedule, WEEKDAYS, SCHEDULE_REASONS, assertCurrentBackupSchedule, validateBackupProposal, backupSaveMatches } from './scheduling.js?v=local-towns-v5';
+import { normaliseSchedule, WEEKDAYS, SCHEDULE_REASONS, assertCurrentBackupSchedule, validateBackupProposal, backupSaveMatches } from './scheduling.js?v=next-clean-v1';
 import { PREVIEW_REQUEST, PREVIEW_RESULT, isPreviewFrameMessage } from './preview-bridge.js?v=local-towns-v5';
 import { BACKUP_DETECTOR_VERSION,backupEvidenceWindowStart,townLabel,areaRuleKey } from './backup-round-analysis.js?v=local-towns-v5';
 import { parseAuthRedirect, passwordValidationError, recoveryEndpoint } from './auth-recovery.js';
@@ -1707,6 +1707,7 @@ function initialiseScheduleFields(b){
  paintApprovedBackup();
  el('form-schedule-mode').value=s.mode;
  el('form-schedule-delay').value=String(s.delayDays??0);
+ el('form-collection-cycle').value=String(s.collectionCycleWeeks??0);
  el('form-schedule-cycle').value=String(s.cycleWeeks??4);
  el('form-schedule-anchor').value=s.anchorMonday||'';
  el('form-schedule-same-day').checked=s.allowSameDay===true;
@@ -1724,10 +1725,10 @@ function readScheduleDraft(){
   const p=JSON.parse(raw);
   if(backupAnalysisPending)throw Error('Finish the new backup analysis and press Approve and save rounds first, or cancel the analysis.');
   if(p.cycleWeeks!==Number(el('form-schedule-cycle').value)||(p.areaMode??'postcode')!==el('form-backup-area-mode').value)throw Error('The rota cycle or area matching method changed. Detect and approve the rounds again.');
-  const schedule=normaliseSchedule({mode:'backup',cycleWeeks:p.cycleWeeks,anchorMonday:p.anchorMonday,backupAsOf:p.asOf,detectorVersion:p.detectorVersion,areaMode:p.areaMode??'postcode',rounds:p.rules,delayDays:Number(el('form-schedule-delay').value),allowSameDay:el('form-schedule-same-day').checked,blockedDates:el('form-schedule-blocked').value.split(/\s+/).filter(Boolean)});
+  const schedule=normaliseSchedule({mode:'backup',cycleWeeks:p.cycleWeeks,anchorMonday:p.anchorMonday,backupAsOf:p.asOf,detectorVersion:p.detectorVersion,areaMode:p.areaMode??'postcode',rounds:p.rules,delayDays:Number(el('form-schedule-delay').value),collectionCycleWeeks:Number(el('form-collection-cycle').value),allowSameDay:el('form-schedule-same-day').checked,blockedDates:el('form-schedule-blocked').value.split(/\s+/).filter(Boolean)});
   assertCurrentBackupSchedule(schedule);return schedule;
  }
- return normaliseSchedule({mode:'rounds',cycleWeeks:Number(el('form-schedule-cycle').value),delayDays:Number(el('form-schedule-delay').value),anchorMonday:el('form-schedule-anchor').value,allowSameDay:el('form-schedule-same-day').checked,rounds:scheduleSelections(),blockedDates:el('form-schedule-blocked').value.split(/\s+/).filter(Boolean)});
+ return normaliseSchedule({mode:'rounds',cycleWeeks:Number(el('form-schedule-cycle').value),delayDays:Number(el('form-schedule-delay').value),collectionCycleWeeks:Number(el('form-collection-cycle').value),anchorMonday:el('form-schedule-anchor').value,allowSameDay:el('form-schedule-same-day').checked,rounds:scheduleSelections(),blockedDates:el('form-schedule-blocked').value.split(/\s+/).filter(Boolean)});
 }
 el('form-schedule-mode').addEventListener('change',()=>{resetBackupAnalysis();scheduleVisibility();updateDraftStatus();});
 el('form-schedule-cycle').addEventListener('change',()=>{resetBackupAnalysis();paintScheduleGrid(scheduleSelections());scheduleVisibility();updateDraftStatus();});
@@ -1810,7 +1811,7 @@ function paintApprovedBackup(){
  const p=JSON.parse(raw);
  const validVersion=p.detectorVersion===BACKUP_DETECTOR_VERSION;
  const saved=selected()?.settings?.schedule;
- const inDatabase=backupSaveMatches({mode:'backup',backupAsOf:p.asOf,cycleWeeks:p.cycleWeeks,anchorMonday:p.anchorMonday,detectorVersion:p.detectorVersion,areaMode:p.areaMode??'postcode',rounds:p.rules,delayDays:saved?.delayDays??0,allowSameDay:saved?.allowSameDay===true,blockedDates:saved?.blockedDates||[]},saved);
+ const inDatabase=backupSaveMatches({mode:'backup',backupAsOf:p.asOf,cycleWeeks:p.cycleWeeks,anchorMonday:p.anchorMonday,detectorVersion:p.detectorVersion,areaMode:p.areaMode??'postcode',rounds:p.rules,delayDays:saved?.delayDays??0,collectionCycleWeeks:saved?.collectionCycleWeeks??0,allowSameDay:saved?.allowSameDay===true,blockedDates:saved?.blockedDates||[]},saved);
  el('backup-round-saved-summary').textContent=(inDatabase?'Saved in database: ':'Approved, not yet saved: ')+p.rules.length+' rules · '+(p.areaMode==='town'?'town matching':'postcode matching')+' · detector v'+(p.detectorVersion||1)+' · backup '+p.asOf+' · week 1 starts '+p.anchorMonday+' · '+p.cycleWeeks+'-week cycle'+(validVersion?' · current recurring jobs, fallback visits '+backupEvidenceWindowStart(p.asOf,p.cycleWeeks)+' to '+p.asOf:' · Older detector — reanalyse your backup before saving.');
  el('backup-round-saved-summary').classList.toggle('error',!validVersion);
  renderBackupTable(el('backup-round-saved-table'),p.rules);
