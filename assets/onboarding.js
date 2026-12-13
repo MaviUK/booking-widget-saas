@@ -1,5 +1,5 @@
-import { normaliseSchedule } from './scheduling.js';
-import { backupFresh,BACKUP_DETECTOR_VERSION } from './backup-round-analysis.js';
+import { normaliseSchedule } from './scheduling.js?v=backup-save-guard';
+import { backupFresh,BACKUP_DETECTOR_VERSION } from './backup-round-analysis.js?v=backup-save-guard';
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const SETUP_STEPS=Object.freeze([
  {tab:'connection',title:'Connect Squeegee',description:'Save your API key and verify read access.'},

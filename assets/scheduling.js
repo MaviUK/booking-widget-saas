@@ -1,5 +1,5 @@
 import { emptyDateBounds,ukBookingToday,validateNextEmptyDate } from './booking-date.js';
-import {postcodeSector,backupFresh,mondayOf,slotFor,MAX_BACKUP_RULES,MIN_EVIDENCE,validDate,BACKUP_DETECTOR_VERSION} from './backup-round-analysis.js';
+import {postcodeSector,backupFresh,mondayOf,slotFor,MAX_BACKUP_RULES,MIN_EVIDENCE,validDate,BACKUP_DETECTOR_VERSION,backupEvidenceWindowStart} from './backup-round-analysis.js?v=backup-save-guard';
 export const WEEKDAYS=Object.freeze(['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday']);
 const DAY=86400000, UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const dateMs=value=>{
@@ -36,6 +36,29 @@ export function normaliseSchedule(input){
  const blockedDates=[...new Set(raw.map(d=>iso(dateMs(d))))].sort();
  if(backup&&(!validDate(input.backupAsOf)||mondayOf(input.backupAsOf)!==anchorMonday))throw Error('Invalid backup date or rota anchor.');
  return {mode:input.mode,cycleWeeks,delayDays,anchorMonday,allowSameDay:input.allowSameDay===true,rounds,blockedDates,...(backup?{backupAsOf:input.backupAsOf,...([2,BACKUP_DETECTOR_VERSION].includes(input.detectorVersion)?{detectorVersion:input.detectorVersion}:{})}:{})};
+}
+// Old rules remain readable, but cannot be saved as a new approved rota.
+export const BACKUP_REANALYSIS_MESSAGE='These backup rules were detected by an older version. Reopen Scheduling, detect rounds again, then press Approve and save rounds.';
+export function assertCurrentBackupSchedule(schedule,today=ukBookingToday()){
+ if(schedule?.mode!=='backup')return;
+ if(schedule.detectorVersion!==BACKUP_DETECTOR_VERSION)throw Error(BACKUP_REANALYSIS_MESSAGE);
+ if(!backupFresh(schedule.backupAsOf,today))throw Error('Choose a fresh Squeegee backup from the last 28 days before saving rounds.');
+}
+export function validateBackupProposal(proposal,cycleWeeks,today=ukBookingToday()){
+ if(proposal?.detectorVersion!==BACKUP_DETECTOR_VERSION)throw Error('The backup reader is outdated. Refresh the dashboard and detect rounds again.');
+ if(proposal.cycleWeeks!==cycleWeeks||!backupFresh(proposal.asOf,today)||
+    proposal.windowStart!==backupEvidenceWindowStart(proposal.asOf,cycleWeeks)||
+    proposal.anchorMonday!==mondayOf(proposal.asOf)||!Array.isArray(proposal.rules))throw Error('The detected evidence period does not match your configured rota. Detect rounds again.');
+ return proposal;
+}
+function backupComparable(input){
+ const s=normaliseSchedule(input);
+ if(s.mode!=='backup')return null;
+ return JSON.stringify({...s,rounds:s.rounds.map(({label,...r})=>r).sort((a,b)=>a.sector.localeCompare(b.sector)||a.week-b.week||a.day-b.day||a.groupId.localeCompare(b.groupId))});
+}
+export function backupSaveMatches(requested,saved){
+ try{return requested?.mode==='backup'&&backupComparable(requested)===backupComparable(saved);}
+ catch{return false;}
 }
 export function bindCurrentRounds(schedule,groups){
  const s=normaliseSchedule(schedule);

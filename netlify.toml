@@ -34,3 +34,13 @@
   for = "/assets/backup-round-analysis.js"
   [headers.values]
     Cache-Control = "no-store, max-age=0, must-revalidate"
+
+[[headers]]
+  for = "/assets/scheduling.js"
+  [headers.values]
+    Cache-Control = "no-store, max-age=0, must-revalidate"
+
+[[headers]]
+  for = "/assets/onboarding.js"
+  [headers.values]
+    Cache-Control = "no-store, max-age=0, must-revalidate"

@@ -1,4 +1,4 @@
-import { bindCurrentRounds, normaliseSchedule } from '../../assets/scheduling.js';
+import { bindCurrentRounds, normaliseSchedule, assertCurrentBackupSchedule } from '../../assets/scheduling.js';
 import { defaultSettings, normaliseSettings, ACCESS_MODE } from '../../lib/core.mjs';
 import { db, decrypt, encrypt, errorResponse, getOwnerBusiness, getUser, readJSON, response } from '../../lib/server.mjs';
 import { SqueegeeConnectionError, verifySqueegeeConnection, getSqueegeeServices, getSqueegeeJobGroups } from '../../lib/squeegee.mjs';
@@ -74,6 +74,10 @@ export default async (req) => {
       const previous = existing?.[0]?.settings || {};
       // Older dashboard versions must not erase a previously saved rota.
       if(!Object.hasOwn(body.settings,'schedule'))settings.schedule=normaliseSchedule(previous.schedule);
+      // Reject outdated backup approvals even if an old browser submits the
+      // identical previously saved settings. Do not relabel old rules as new.
+      try { assertCurrentBackupSchedule(settings.schedule); }
+      catch (error) { return response({ error: error.message, code: 'backup_reanalysis_required' }, 409); }
       const previousServices = previous.services || [];
       const mappingChanges = settings.services.filter(s => s.squeegeeServiceId && (
         previousServices.find(old => old.id === s.id)?.squeegeeServiceId !== s.squeegeeServiceId
