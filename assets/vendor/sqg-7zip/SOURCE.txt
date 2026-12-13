@@ -1,0 +1,1 @@
+Unmodified 7z-wasm decoder from https://github.com/use-strict/7z-wasm/tree/521d2cf93f5964f4e77b01049e19f1b29305c454 . Source/build instructions and licenses at that revision. 7-Zip LGPL plus unRAR restriction; not for creating RAR compression. The corresponding WASM is pinned by Git blob hash and built into the site's static output.

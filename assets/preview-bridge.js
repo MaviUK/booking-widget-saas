@@ -1,4 +1,4 @@
-import { SCHEDULE_REASONS } from './scheduling.js?v=stage5-writer';
+import { SCHEDULE_REASONS } from './scheduling.js?v=backup-rounds-20261213';
 // Keep the customer-form dry run separate from real public submissions.
 // No credentials are ever included in iframe messages.
 export const PREVIEW_REQUEST='bookingkit:preview-submit';

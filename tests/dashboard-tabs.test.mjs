@@ -46,7 +46,7 @@ test('dashboard markup keeps each tab, the shared settings form and independent 
     assert.equal(settings.includes('id="pane-'+key+'"'),SETTINGS_TABS.includes(key));
   }
   for(const id of ['form-heading','form-accent','form-booking-layout','form-flow','form-selection-order',
-    'form-schedule-mode','form-schedule-cycle','form-email-required','form-phone-required','form-notes-enabled','squeegee-mapping-list','form-domains','copy-embed','save-form-settings']){
+    'form-schedule-mode','form-schedule-cycle','form-backup-rules','backup-round-file','backup-round-apply','form-email-required','form-phone-required','form-notes-enabled','squeegee-mapping-list','form-domains','copy-embed','save-form-settings']){
     assert.ok(settings.includes('id="'+id+'"'),id);
   }
   for(const id of ['key-form','customer-match-form','test-job-service','send-test-job','subscription-status','preview-frame']){

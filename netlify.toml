@@ -22,3 +22,10 @@
   [headers.values]
     Cache-Control = "no-store, max-age=0, must-revalidate"
     X-Content-Type-Options = "nosniff"
+
+# Backup worker and decoder load only local assets; no upload/network requests.
+[[headers]]
+  for = "/assets/backup-round-worker.js"
+  [headers.values]
+    Content-Security-Policy = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; worker-src 'self'; object-src 'none'"
+    Cache-Control = "no-store, max-age=0, must-revalidate"

@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>Business dashboard · BookingKit</title><link rel="stylesheet" href="/assets/styles.css?v=stage5-scheduling">
+  <title>Business dashboard · BookingKit</title><link rel="stylesheet" href="/assets/styles.css?v=backup-rounds-20261213">
 </head>
 <body class="dash-body">
   <header class="nav wrap"><a class="brand" href="/"><span class="brand-mark">B</span> BookingKit <span class="brand-suffix">BETA</span></a><nav><a href="/">← Back to website</a><button class="button button-small button-outline" id="signout" hidden>Sign out</button></nav></header>
@@ -134,13 +134,30 @@
           <section id="pane-scheduling" class="dashboard-pane" role="tabpanel" aria-labelledby="tab-scheduling" hidden>
 <div class="panel"><div class="panel-heading"><span class="panel-icon" aria-hidden="true">▦</span><div><h2>Cleaning schedule</h2><p>Set these rules once. Customers still only select their bin emptying dates.</p></div></div>
 <div class="field-stack">
-<label>How should we work out cleaning dates?<select id="form-schedule-mode"><option value="manual">Not configured — review dates manually</option><option value="rounds">Use my Squeegee rounds</option></select></label>
+<label>How should we work out cleaning dates?<select id="form-schedule-mode"><option value="manual">Not configured — review dates manually</option><option value="backup">Detect from Squeegee backup (recommended)</option><option value="rounds">Set rounds manually</option></select></label>
 <div id="schedule-fields" class="field-stack" hidden>
   <div class="field-row"><label>Clean after bin collection<select id="form-schedule-delay"><option value="0">Same day</option><option value="1">Next day</option><option value="2">2 days later</option><option value="3">3 days later</option><option value="4">4 days later</option><option value="5">5 days later</option><option value="6">6 days later</option></select></label>
   <label>How often does your round cycle repeat?<select id="form-schedule-cycle"><option value="1">Every week</option><option value="2">Every 2 weeks</option><option value="3">Every 3 weeks</option><option value="4">Every 4 weeks</option><option value="5">Every 5 weeks</option><option value="6">Every 6 weeks</option><option value="7">Every 7 weeks</option><option value="8">Every 8 weeks</option></select></label></div>
   <label id="schedule-anchor-label" hidden>Monday starting week 1<input id="form-schedule-anchor" type="date"><small>Pick a known Monday in your rota. This is the reference for every later week.</small></label>
   <label class="check"><input id="form-schedule-same-day" type="checkbox"> Allow new bookings for a clean today</label>
-  <div class="mapping-block">
+  <div id="backup-round-panel" class="mapping-block field-stack" hidden>
+    <h3>Detect your cleaning areas and days</h3>
+    <p class="hint">Choose how many weeks your rota repeats, then select a recent native Squeegee .sqg backup. BookingKit reads it on this device; it does not upload the backup. Current active recurring jobs and their recent scheduled due dates are used to suggest postcode-sector rounds.</p>
+    <label>Choose Squeegee backup<input id="backup-round-file" type="file" accept=".sqg,application/octet-stream"></label>
+    <div class="field-row"><button type="button" class="button button-primary" id="backup-round-analyze">Detect rounds</button><button type="button" class="button button-outline" id="backup-round-cancel" hidden>Cancel analysis</button></div>
+    <progress id="backup-round-progress" max="100" value="0" hidden></progress>
+    <p id="backup-round-status" class="hint" role="status">Select a recent backup and use a verified Squeegee connection.</p>
+    <div id="backup-round-proposal" class="field-stack" hidden>
+      <h4>Review suggested rounds</h4><p id="backup-round-summary" class="hint"></p>
+      <p class="hint">Week 1 is the Monday of the backup week. Each suggestion needs at least three different active customers and no conflicting detected group for that sector and slot. Uncheck any rules that are not correct. Unknown or conflicting areas are held for review.</p>
+      <div id="backup-round-table" class="backup-round-table"></div>
+      <button id="backup-round-apply" type="button" class="button button-outline">Approve selected rounds</button>
+    </div>
+    <input id="form-backup-rules" type="hidden" value="">
+    <div id="backup-round-saved" class="field-stack" hidden><h4>Approved area rules</h4><p id="backup-round-saved-summary" class="hint"></p><div id="backup-round-saved-table" class="backup-round-table"></div></div>
+    <p class="hint">Refresh your backup at least every 28 days; weekly is recommended. The proposed rounds do not guarantee service coverage or independently verify dates in Squeegee. Postcode-sector matching, not individual house or street matching, is supported in this version.</p>
+  </div>
+  <div class="mapping-block" id="manual-round-panel">
     <h3>Assign your Squeegee rounds</h3>
     <p class="hint">Load your actual job groups, then select the round for each day you clean. Leave days you don't cover blank. One round per day in this version.</p>
     <button type="button" class="button button-outline" id="load-schedule-rounds">Load Squeegee rounds</button>
@@ -302,6 +319,6 @@
       </div>
     </section>
   </main>
-  <script type="module" src="/assets/dashboard.js?v=stage5-writer"></script>
+  <script type="module" src="/assets/dashboard.js?v=backup-rounds-20261213"></script>
 </body>
 </html>
