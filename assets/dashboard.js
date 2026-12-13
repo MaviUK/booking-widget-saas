@@ -2,7 +2,7 @@ import {setupProgress,setupKey,previewKey,previewOutcome,SETUP_STEPS} from './on
 import { setupEmailPanel } from './email-panel.js?v=emails-live-20261213';
 import { normaliseSchedule, WEEKDAYS, SCHEDULE_REASONS, assertCurrentBackupSchedule, validateBackupProposal, backupSaveMatches } from './scheduling.js?v=current-rota-v4';
 import { PREVIEW_REQUEST, PREVIEW_RESULT, isPreviewFrameMessage } from './preview-bridge.js?v=current-rota-v4';
-import { BACKUP_DETECTOR_VERSION,backupEvidenceWindowStart,townLabel,areaRuleKey } from './backup-round-analysis.js?v=current-rota-v4';
+import { BACKUP_DETECTOR_VERSION,backupEvidenceWindowStart,townLabel } from './backup-round-analysis.js?v=current-rota-v4';
 import { parseAuthRedirect, passwordValidationError, recoveryEndpoint } from './auth-recovery.js';
 import { eligibleSqueegeeJobChoices } from './test-job-choices.js?v=full-catalog-20261129';
 import { MAX_SERVICES, makeServiceDrafts, newServiceDraft, changeServiceMapping, serviceSettingsFromDrafts } from './service-designer.js?v=subcategory-20261129';

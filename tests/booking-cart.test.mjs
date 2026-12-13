@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildBookingCart, bookingQuantity, frequencySubtotals, MAX_BOOKING_LINES, MAX_BOOKING_QUANTITY } from '../assets/booking-cart.js';
 import { defaultSettings, normaliseSettings, normaliseBookingRequest, normaliseBooking } from '../lib/core.mjs';
+import {mondayOf} from '../assets/backup-round-analysis.js';
 import {emptyDateBounds,ukBookingToday,validateNextEmptyDate,formatEmptyDate} from '../assets/booking-date.js';
 const emptyDate = emptyDateBounds().min;
 const otherDate = emptyDateBounds().max;
@@ -109,4 +110,14 @@ test('UK date bounds are inclusive and reject impossible calendar dates',()=>{
   }
   assert.equal(validateNextEmptyDate('2028-02-29','2028-02-28'),'2028-02-29');
   assert.match(formatEmptyDate('2026-11-29'),/29 Nov 2026/);
+});
+
+test('town-mode booking requests require an approved town and retain the complete postcode',()=>{
+ const day=ukBookingToday(),townSettings=normaliseSettings({...settings,schedule:{mode:'backup',detectorVersion:4,areaMode:'town',cycleWeeks:4,backupAsOf:day,anchorMonday:mondayOf(day),delayDays:1,rounds:[{town:'Bangor',week:1,day:0,groupId:external,evidence:3}]}});
+ const input={...contact,serviceId:'black-four',nextEmptyDate:emptyDate};
+ assert.throws(()=>normaliseBookingRequest(input,townSettings),/Choose a town/);
+ assert.throws(()=>normaliseBookingRequest({...input,town:'Unknown'},townSettings),/Choose a town/);
+ const booking=normaliseBookingRequest({...input,town:'BANGOR'},townSettings);
+ assert.equal(booking.town,'bangor');assert.equal(booking.postcode,contact.postcode);
+ assert.equal(normaliseBookingRequest({...input,town:'Bangor'},settings).town,undefined);
 });

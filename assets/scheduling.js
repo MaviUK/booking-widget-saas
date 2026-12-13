@@ -57,7 +57,7 @@ export function validateBackupProposal(proposal,cycleWeeks,today=ukBookingToday(
 function backupComparable(input){
  const s=normaliseSchedule(input);
  if(s.mode!=='backup')return null;
- return JSON.stringify({...s,rounds:s.rounds.map(({label,...r})=>r).sort((a,b)=>areaRuleKey(a).localeCompare(areaRuleKey(b))||a.week-b.week||a.day-b.day||a.groupId.localeCompare(b.groupId))});
+ return JSON.stringify({...s,areaMode:s.areaMode??'postcode',rounds:s.rounds.map(({label,...r})=>r).sort((a,b)=>areaRuleKey(a).localeCompare(areaRuleKey(b))||a.week-b.week||a.day-b.day||a.groupId.localeCompare(b.groupId))});
 }
 export function backupSaveMatches(requested,saved){
  try{return requested?.mode==='backup'&&backupComparable(requested)===backupComparable(saved);}

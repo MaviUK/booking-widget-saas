@@ -50,6 +50,20 @@ assert.equal(result?.rules?.length,1);assert.equal(result.summary.liveResolved,3
 console.log('Native backup with missing group IDs reconciled locally using exact live assignments.');
 
 
+// Exercise native current recurrence dates and town matching with no historical
+// records. The live catalogue is synthetic and no assignment API is needed.
+const currentRecords=records.filter(r=>r.resourceType==='customers').map(r=>({...r,address:{addressDescription:'12 Synthetic Road, Bangor, County Down, BT20 4AA'},jobs:Object.fromEntries(Object.entries(r.jobs).map(([key,j])=>[key,{...j,jobGroup:null,rounds:[{_id:id(1),description:'Round 1'}],date}]))}));
+zip.FS.writeFile('/'+name,'[\n'+currentRecords.map(r=>JSON.stringify(r)).join(',\n')+'\n]');
+zip.callMain(['a','-t7z','/current-town.sqg','/'+name]);
+const townBytes=zip.FS.readFile('/current-town.sqg');
+result=undefined;error=undefined;requestedLive=false;
+await self.onmessage({data:{file:{name:'current-town.sqg',size:townBytes.byteLength,arrayBuffer:async()=>townBytes.buffer.slice(townBytes.byteOffset,townBytes.byteOffset+townBytes.byteLength)},cycleWeeks:4,areaMode:'town',groups:[{id:id(1),description:'Round 1'}]}});
+assert.equal(error,undefined);assert.equal(requestedLive,false);
+assert.equal(result.detectorVersion,4);assert.equal(result.areaMode,'town');
+assert.equal(result.rules.length,1);assert.equal(result.rules[0].town,'bangor');assert.equal(result.rules[0].evidence,3);
+assert.equal(result.summary.configuredJobs,3);assert.equal(result.summary.historyFallbackJobs,0);
+console.log('Native current recurring jobs and town matching verified without historical visits or a live assignment request.');
+
 // CI also exercises the real browser WorkerFS path and the same worker CSP
 // as the published site, rather than testing only the Node fallback.
 if(process.argv.includes('--browser')){
