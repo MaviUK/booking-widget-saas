@@ -1,5 +1,6 @@
 // Only the aggregate proposal is posted back to the dashboard.
-// The archive, addresses, customer names and IDs never leave this worker.
+// Backup contents and IDs never leave this worker. Current assignment IDs
+// may be passed in by the owner dashboard for local reconciliation.
 import SevenZip from './vendor/sqg-7zip/7zz.es6.js';
 import {makeRoundState,acceptRoundRecord,finishRoundAnalysis,backupFresh,reconcileLiveGroups} from './backup-round-analysis.js';
 import {MAX_ARCHIVE,BackupDiagnostic,findBackupDataFile,expandedSizeLabel,backupDiagnostic} from './backup-archive-safety.js';
@@ -60,15 +61,15 @@ async function analyze(file,cycleWeeks,groups,stage){
  }finally{FS.close(handle);FS.unlink(pathname);}
  stage.name='analysis';emit('Reviewing detected rounds',95);
  if(!state.activeCustomers)throw new BackupDiagnostic('BK10','No active customer records were detected. Check that this is a complete backup from your connected Squeegee account.');
- let liveLookup='not_needed';
+ let liveLookup='not_needed',liveAssignmentCount=0,liveCustomersWithJobs=0;
  if(state.missingGroupJobs>0){
   emit('Matching recurring job IDs to current Squeegee rounds',96);
   const reply=await requestLiveGroups();
-  if(reply.ok===true&&Array.isArray(reply.assignments)&&reply.assignments.length<=100000){reconcileLiveGroups(state,reply.assignments);liveLookup='complete';}
+  if(reply.ok===true&&Array.isArray(reply.assignments)&&reply.assignments.length<=100000){reconcileLiveGroups(state,reply.assignments);liveLookup='complete';liveAssignmentCount=reply.assignments.length;liveCustomersWithJobs=Number(reply.customersWithJobs)||0;}
   else liveLookup='unavailable';
  }
  const outcome=finishRoundAnalysis(state,groups);
- outcome.summary.liveLookup=liveLookup;
+ outcome.summary.liveLookup=liveLookup;outcome.summary.liveAssignmentCount=liveAssignmentCount;outcome.summary.liveCustomersWithJobs=liveCustomersWithJobs;
  return outcome;
 }
 self.onmessage=async e=>{

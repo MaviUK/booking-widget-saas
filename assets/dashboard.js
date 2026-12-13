@@ -1793,7 +1793,7 @@ el('backup-round-analyze').addEventListener('click',async()=>{
    if(m.type==='need-live-rounds'&&!liveLookupStarted){
     liveLookupStarted=true;
     try{
-     const assignments=[];let pagedRequestId=null,complete=false;
+     const assignments=[];let pagedRequestId=null,complete=false,customersWithJobs=0;
      for(let page=1;page<=45;page++){
       if(!current())return;
       status.textContent='Reading current Squeegee round assignments (page '+page+')…';
@@ -1802,12 +1802,12 @@ el('backup-round-analyze').addEventListener('click',async()=>{
       const r=await fetch('/api/round-assignments',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},cache:'no-store',body:JSON.stringify({businessId:b.id,page,pagedRequestId}),signal:AbortSignal.timeout(20000)});
       const d=await r.json();
       if(!r.ok||!Array.isArray(d.assignments)||typeof d.hasMore!=='boolean')throw Error('Round lookup incomplete.');
-      assignments.push(...d.assignments);
+      assignments.push(...d.assignments);customersWithJobs+=Number(d.customersWithJobs)||0;
       if(assignments.length>100000)throw Error('Round lookup too large.');
       if(!d.hasMore){complete=true;break;}
       pagedRequestId=d.pagedRequestId;
      }
-     if(current())worker.postMessage({type:'live-rounds',ok:complete,assignments:complete?assignments:[]});
+     if(current())worker.postMessage({type:'live-rounds',ok:complete,assignments:complete?assignments:[],customersWithJobs});
     }catch{if(current())worker.postMessage({type:'live-rounds',ok:false});}
     return;
    }
@@ -1815,7 +1815,7 @@ el('backup-round-analyze').addEventListener('click',async()=>{
    if(m.type==='complete'){
     finish();backupProposal=m.result;const s=backupProposal.summary;
     status.textContent=backupProposal.rules.length?'Backup analysed locally. Review the detected rounds.':'No unambiguous postcode-sector rounds detected. Check the backup and cycle, or configure rounds manually.';
-    el('backup-round-summary').textContent='Backup '+backupProposal.asOf+' · week 1 starts '+backupProposal.anchorMonday+' · '+s.activeCustomers+' active customers · '+s.matchedJobs+' jobs with recent schedule evidence · '+backupProposal.rules.length+' suggested rules · '+s.ambiguous+' conflicting area/day slots · '+s.lowEvidence+' slots with too little evidence · '+s.missingPostcodes+' customers without a recognized postcode · '+s.unknownGroups+' jobs with unavailable groups. '+s.activeJobs+' active job records · '+s.weeklyJobs+' compatible weekly jobs · '+s.eligibleJobs+' eligible job IDs · '+s.recentOccurrences+' recent dated occurrences · '+s.missingGroupJobs+' missing backup round IDs · '+s.liveResolved+' matched via current Squeegee · '+s.unresolvedGroups+' still without round IDs · '+s.invalidIdentityJobs+' invalid job identities · '+s.noDates+' jobs without matching visit dates'+(s.liveLookup==='unavailable'?' · current Squeegee lookup incomplete; missing rounds held for review':'')+'.';
+    el('backup-round-summary').textContent='Backup '+backupProposal.asOf+' · week 1 starts '+backupProposal.anchorMonday+' · '+s.activeCustomers+' active customers · '+s.matchedJobs+' jobs with recent schedule evidence · '+backupProposal.rules.length+' suggested rules · '+s.ambiguous+' conflicting area/day slots · '+s.lowEvidence+' slots with too little evidence · '+s.missingPostcodes+' customers without a recognized postcode · '+s.unknownGroups+' jobs with unavailable groups. '+s.activeJobs+' active job records · '+s.weeklyJobs+' compatible weekly jobs · '+s.eligibleJobs+' eligible job IDs · '+s.recentOccurrences+' recent dated occurrences · '+s.missingGroupJobs+' missing backup round IDs · '+s.liveResolved+' matched via current Squeegee · '+s.unresolvedGroups+' still without round IDs · '+s.invalidIdentityJobs+' invalid job identities · '+s.noDates+' jobs without matching visit dates'+(s.liveLookup==='unavailable'?' · current Squeegee lookup incomplete; missing rounds held for review':s.liveLookup==='complete'?' · '+s.liveAssignmentCount+' current round assignments returned from '+s.liveCustomersWithJobs+' customers with jobs':'')+'.';
     el('backup-round-proposal').hidden=false;
     el('backup-round-apply').disabled=!backupProposal.rules.length;
     renderBackupTable(el('backup-round-table'),backupProposal.rules,true);
