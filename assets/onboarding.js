@@ -13,6 +13,13 @@ export const SETUP_STEPS=Object.freeze([
 export function setupKey(b){
  return b?.id?JSON.stringify([b.id,b.connected,b.verificationStatus,b.verifiedAt,b.settings]):null;
 }
+// Website allow-list edits do not change the booking plan. Other saved form
+// or credential changes require a new read-only preview.
+export function previewKey(b){
+ if(!b?.id)return null;
+ const {allowedOrigins,...bookingSettings}=b.settings||{};
+ return JSON.stringify([b.id,b.connected,b.verificationStatus,b.verifiedAt,bookingSettings]);
+}
 export function previewOutcome(result){
  if(result?.simulationOnly!==true||result.approvedToWrite!==false||!Array.isArray(result.jobs)||!result.jobs.length)return 'review';
  const matchOK=result.match==='not_found'||result.match==='matched'&&result.existingOverlap===false;
@@ -32,7 +39,7 @@ export function setupProgress(b,{preview=null,dirty=false,controls=null,today}={
   backup=s.mode==='backup';stale=backup&&!backupFresh(s.backupAsOf,today);
   schedule=s.mode!=='manual'&&!stale;
  }catch{/* invalid saved settings are not complete */}
- const tested=preview?.key===setupKey(b)?preview.outcome:null;
+ const tested=preview&&preview.key===previewKey(b)?preview.outcome:null;
  const website=Array.isArray(settings.allowedOrigins)&&settings.allowedOrigins.some(approvedWebsite);
  const statuses=[
   {done:connected,detail:connected?'API access verified':b?.connected?'Key saved — verify access':'Add your Squeegee API key'},

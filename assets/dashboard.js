@@ -1,4 +1,4 @@
-import {setupProgress,setupKey,previewOutcome,SETUP_STEPS} from './onboarding.js?v=guided-setup-20261213';
+import {setupProgress,setupKey,previewKey,previewOutcome,SETUP_STEPS} from './onboarding.js?v=guided-setup-20261213';
 import { setupEmailPanel } from './email-panel.js?v=emails-live-20261213';
 import { normaliseSchedule, WEEKDAYS, SCHEDULE_REASONS } from './scheduling.js?v=backup-rounds-20261213';
 import { PREVIEW_REQUEST, PREVIEW_RESULT, isPreviewFrameMessage } from './preview-bridge.js?v=backup-rounds-20261213';
@@ -1437,7 +1437,7 @@ function addProductionLine(){
 }
 async function refreshProductionStatus(businessId){
   const request=++onboardingControlRequest,key=setupKey(selected());
-  onboardingControls=null;el('production-enabled').disabled=true;renderOnboarding();
+  onboardingControls=null;el('production-status').textContent='Checking booking availability…';el('production-enabled').disabled=true;renderOnboarding();
   let data;
   try{data=await productionRequest('status',{},businessId);}
   catch(e){if(request!==onboardingControlRequest)return;throw e;}
@@ -1633,19 +1633,20 @@ window.addEventListener('message',async event=>{
  const b=selected(),frame=el('preview-frame');
  if(!isPreviewFrameMessage(event,{origin:location.origin,frame:frame.contentWindow,widgetId:b?.public_id,active:!!account&&activeTab==='preview'}))return;
  const {requestId,widgetId,booking}=event.data;
- const target=event.source,businessId=b.id,previewKey=setupKey(b);
+ const target=event.source,businessId=b.id,testKey=previewKey(b);
  const reply=fields=>{
   if(account&&selectedId===businessId&&frame.contentWindow===target&&activeTab==='preview')
    target.postMessage({type:PREVIEW_RESULT,requestId,widgetId,...fields},location.origin);
  };
  if(customerPreviewInFlight){reply({error:'A test is already running. Try again after it finishes.'});return;}
  customerPreviewInFlight=requestId;
+ onboardingPreview=null;renderOnboarding();
  try{
   // Always take business ID from the authenticated dashboard, not the message.
   const result=await productionRequest('form_preview',{booking},businessId);
   if(result.simulationOnly!==true||result.approvedToWrite!==false)throw Error('Invalid test response.');
-  if(account&&selectedId===businessId&&setupKey(selected())===previewKey&&frame.contentWindow===target&&activeTab==='preview'){
-   onboardingPreview={key:previewKey,outcome:previewOutcome(result)};renderOnboarding();
+  if(account&&selectedId===businessId&&previewKey(selected())===testKey&&frame.contentWindow===target&&activeTab==='preview'){
+   onboardingPreview={key:testKey,outcome:previewOutcome(result)};renderOnboarding();
   }
   reply({result});
  }catch(e){reply({error:e.message||'Could not complete the read-only test.'});}
