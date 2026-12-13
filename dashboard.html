@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>Business dashboard · BookingKit</title><link rel="stylesheet" href="/assets/styles.css?v=stage5-scheduling">
+  <title>Business dashboard · BookingKit</title><link rel="stylesheet" href="/assets/styles.css?v=emails-20261213">
 </head>
 <body class="dash-body">
   <header class="nav wrap"><a class="brand" href="/"><span class="brand-mark">B</span> BookingKit <span class="brand-suffix">BETA</span></a><nav><a href="/">← Back to website</a><button class="button button-small button-outline" id="signout" hidden>Sign out</button></nav></header>
@@ -54,6 +54,7 @@
             <button id="tab-scheduling" type="button" role="tab" aria-controls="pane-scheduling" aria-selected="false" tabindex="-1" data-dashboard-tab="scheduling">Scheduling</button>
             <button id="tab-appearance" type="button" role="tab" aria-controls="pane-appearance" aria-selected="false" tabindex="-1" data-dashboard-tab="appearance">Appearance</button>
             <button id="tab-connection" type="button" role="tab" aria-controls="pane-connection" aria-selected="false" tabindex="-1" data-dashboard-tab="connection">Squeegee</button>
+            <button id="tab-emails" type="button" role="tab" aria-controls="pane-emails" aria-selected="false" tabindex="-1" data-dashboard-tab="emails">Emails</button>
             <button id="tab-testing" type="button" role="tab" aria-controls="pane-testing" aria-selected="false" tabindex="-1" data-dashboard-tab="testing">Testing</button>
             <button id="tab-website" type="button" role="tab" aria-controls="pane-website" aria-selected="false" tabindex="-1" data-dashboard-tab="website">Website</button>
             <button id="tab-preview" type="button" role="tab" aria-controls="pane-preview" aria-selected="false" tabindex="-1" data-dashboard-tab="preview">Preview</button>
@@ -66,7 +67,7 @@
           <div class="stat-card"><small>Squeegee</small><strong id="connection-status">Not connected</strong><span>Credentials stored privately</span></div>
           <div class="stat-card"><small>Booking form</small><strong>Embed ready</strong><span>Configure your form in the tabs</span></div>
         </div>
-<div class="panel"><div class="panel-heading"><span class="panel-icon" aria-hidden="true">↗</span><div><h2>Set up your booking form</h2><p>Connect Squeegee, choose services and prices, customise the form, then copy the embed code. Advanced integration tests are not part of normal business setup.</p></div></div><div class="dashboard-shortcuts"><button type="button" data-open-tab="services" class="dashboard-shortcut"><strong>Services & pricing</strong><span>Choose Squeegee services, prices and frequencies.</span></button><button type="button" data-open-tab="layout" class="dashboard-shortcut"><strong>Booking layout</strong><span>Choose selection order, contact fields and booking flow.</span></button><button type="button" data-open-tab="scheduling" class="dashboard-shortcut"><strong>Cleaning schedule</strong><span>Set cleaning days and connect them to your Squeegee rounds.</span></button><button type="button" data-open-tab="appearance" class="dashboard-shortcut"><strong>Appearance</strong><span>Match the form to your website.</span></button><button type="button" data-open-tab="connection" class="dashboard-shortcut"><strong>Squeegee connection</strong><span>Manage and verify your private API key.</span></button><button type="button" data-open-tab="testing" class="dashboard-shortcut"><strong>Advanced testing</strong><span>Optional integration diagnostics for troubleshooting.</span></button><button type="button" data-open-tab="website" class="dashboard-shortcut"><strong>Website setup</strong><span>Approve domains and copy the embed code.</span></button><button type="button" data-open-tab="preview" class="dashboard-shortcut"><strong>Form preview</strong><span>See your saved customer-facing form.</span></button></div></div>
+<div class="panel"><div class="panel-heading"><span class="panel-icon" aria-hidden="true">↗</span><div><h2>Set up your booking form</h2><p>Connect Squeegee, choose services and prices, customise the form, then copy the embed code. Advanced integration tests are not part of normal business setup.</p></div></div><div class="dashboard-shortcuts"><button type="button" data-open-tab="services" class="dashboard-shortcut"><strong>Services & pricing</strong><span>Choose Squeegee services, prices and frequencies.</span></button><button type="button" data-open-tab="layout" class="dashboard-shortcut"><strong>Booking layout</strong><span>Choose selection order, contact fields and booking flow.</span></button><button type="button" data-open-tab="scheduling" class="dashboard-shortcut"><strong>Cleaning schedule</strong><span>Set cleaning days and connect them to your Squeegee rounds.</span></button><button type="button" data-open-tab="appearance" class="dashboard-shortcut"><strong>Appearance</strong><span>Match the form to your website.</span></button><button type="button" data-open-tab="connection" class="dashboard-shortcut"><strong>Squeegee connection</strong><span>Manage and verify your private API key.</span></button><button type="button" data-open-tab="emails" class="dashboard-shortcut"><strong>Emails</strong><span>Connect your Resend account and customise booking emails.</span></button><button type="button" data-open-tab="testing" class="dashboard-shortcut"><strong>Advanced testing</strong><span>Optional integration diagnostics for troubleshooting.</span></button><button type="button" data-open-tab="website" class="dashboard-shortcut"><strong>Website setup</strong><span>Approve domains and copy the embed code.</span></button><button type="button" data-open-tab="preview" class="dashboard-shortcut"><strong>Form preview</strong><span>See your saved customer-facing form.</span></button></div></div>
 <section class="panel"><div class="panel-heading"><span class="panel-icon">◎</span><div><h2>Free launch</h2><p>No BookingKit fees or payment details required.</p></div></div><p class="hint">Your own Squeegee account is still required. Live booking availability depends on the Squeegee integration and scheduling checks, not payment.</p></section>
 </section>
         <form id="settings-form" class="dashboard-settings-form" novalidate hidden>
@@ -184,6 +185,43 @@
               <p class="hint">The connection test only reads the Squeegee services list. It does not access customers, create jobs or enable bookings. Your key is never shared with the browser.</p>
             </section>
 </section>
+        <section id="pane-emails" class="dashboard-pane" role="tabpanel" aria-labelledby="tab-emails" hidden>
+<section class="panel"><div class="panel-heading"><span class="panel-icon" aria-hidden="true">✉</span><div><h2>Booking emails</h2><p>Optional emails using your own Resend account. BookingKit remains free.</p></div></div>
+<p id="email-status" class="hint" role="status">Load your email settings to get started.</p>
+<form id="email-settings-form" class="field-stack" autocomplete="off">
+  <fieldset id="email-editor-fields" disabled>
+  <div class="field-stack">
+    <h3>Connect Resend</h3>
+    <p class="hint">Verify your sending domain in <a href="https://resend.com/domains" target="_blank" rel="noopener noreferrer">Resend</a>, then create a sending-access API key for that domain. Enter it here, not in the public form. Your own Resend usage limits and fees apply.</p>
+    <label>Resend API key<input id="email-key" type="password" maxlength="256" autocomplete="new-password" placeholder="re_…"></label>
+    <p id="email-key-status" class="hint">No key saved. The stored key is never shown.</p>
+    <div class="field-row"><label>Sender name<input id="email-from-name" type="text" maxlength="100" required></label><label>Sender email<input id="email-from-address" type="email" maxlength="180" placeholder="bookings@yourbusiness.co.uk"></label></div>
+    <label>Business notification email<input id="email-notify-address" type="email" maxlength="180" placeholder="info@yourbusiness.co.uk"></label>
+    <h3>Automatic notifications</h3>
+    <label class="check"><input id="email-enable-customer" type="checkbox"> Customer booking received</label>
+    <label class="check"><input id="email-enable-business" type="checkbox"> Business booking notification</label>
+    <label class="check"><input id="email-enable-review" type="checkbox"> Booking needs attention</label>
+    <p class="hint">Save the settings and send a successful sample before automatic emails can run. The sample only goes to your signed-in, confirmed account email.</p>
+    <div class="mapping-block field-stack">
+      <h3>HTML email templates</h3>
+      <label>Template<select id="email-kind"><option value="customer">Customer booking received</option><option value="business">Business booking notification</option><option value="review">Booking needs attention</option></select></label>
+      <label>Subject<input id="email-subject" maxlength="200" required></label>
+      <label>HTML source<textarea id="email-html" rows="16" maxlength="30000" spellcheck="false" required></textarea></label>
+      <div class="email-token-help"><strong>Available variables — click to insert into HTML</strong><div id="email-variables"></div><small>Place variables in visible text, not in HTML attributes, links or CSS. The bins variable creates a formatted list of each selected bin and its requested date.</small></div>
+      <button type="button" id="email-reset-template" class="button button-outline">Restore default template</button>
+    </div>
+    <div class="mapping-block field-stack"><h3>Sample preview</h3><p class="hint">Example data only. External images, links and scripts are disabled in this safe preview; images can appear in the actual email.</p><strong id="email-preview-subject"></strong><p id="email-preview-error" class="hint" role="status" hidden></p><iframe id="email-preview" title="Sample email preview" sandbox="" referrerpolicy="no-referrer" tabindex="-1"></iframe></div>
+    <button type="submit" class="button button-primary" id="email-save">Save email settings</button>
+    <button type="button" class="button button-outline" id="email-test" disabled>Send selected template as a test</button>
+    <p id="email-test-recipient" class="hint"></p>
+    <button type="button" class="link-button danger" id="email-disconnect" hidden>Disconnect Resend and disable emails</button>
+  </div>
+  </fieldset>
+</form>
+<button type="button" class="button button-outline" id="email-refresh">Reload settings and email history</button>
+</section>
+<section class="panel"><h2>Recent booking emails</h2><p class="hint">Accepted means Resend accepted the send, not that it reached the inbox. Failed or uncertain sends are never automatically repeated. Check Resend for final delivery details. Changing the saved configuration skips older unsent messages.</p><div id="email-history" class="field-stack" role="status">No delivery history loaded.</div></section>
+        </section>
         <section id="pane-testing" class="dashboard-pane" role="tabpanel" aria-labelledby="tab-testing" hidden>
 <section class="panel">
   <div class="panel-heading"><span class="panel-icon">✓</span><div><h2>Production booking engine</h2><p>Safe multi-bin booking test and booking history.</p></div></div>
@@ -302,6 +340,6 @@
       </div>
     </section>
   </main>
-  <script type="module" src="/assets/dashboard.js?v=stage5-writer"></script>
+  <script type="module" src="/assets/dashboard.js?v=emails-20261213"></script>
 </body>
 </html>

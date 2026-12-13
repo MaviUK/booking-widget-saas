@@ -24,7 +24,8 @@ test('keyboard tab navigation wraps and supports Home and End',()=>{
   assert.equal(keyboardTab('overview','ArrowLeft'),'preview');
   assert.equal(keyboardTab('preview','ArrowRight'),'overview');
   assert.equal(keyboardTab('services','ArrowDown'),'layout');
-  assert.equal(keyboardTab('testing','ArrowUp'),'connection');
+  assert.equal(keyboardTab('testing','ArrowUp'),'emails');
+  assert.equal(keyboardTab('connection','ArrowRight'),'emails');
   assert.equal(keyboardTab('testing','Home'),'overview');
   assert.equal(keyboardTab('services','End'),'preview');
   assert.equal(keyboardTab('services','Enter'),null);
@@ -49,7 +50,7 @@ test('dashboard markup keeps each tab, the shared settings form and independent 
     'form-schedule-mode','form-schedule-cycle','form-email-required','form-phone-required','form-notes-enabled','squeegee-mapping-list','form-domains','copy-embed','save-form-settings']){
     assert.ok(settings.includes('id="'+id+'"'),id);
   }
-  for(const id of ['key-form','customer-match-form','test-job-service','send-test-job','subscription-status','preview-frame']){
+  for(const id of ['key-form','customer-match-form','test-job-service','send-test-job','subscription-status','preview-frame','email-settings-form','email-key','email-html','email-preview']){
     assert.ok(ids.includes(id),id);
     assert.ok(!settings.includes('id="'+id+'"'),id);
   }
