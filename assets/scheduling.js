@@ -1,5 +1,5 @@
 import { emptyDateBounds,ukBookingToday,validateNextEmptyDate } from './booking-date.js';
-import {postcodeSector,backupFresh,mondayOf,slotFor,MAX_BACKUP_RULES,MIN_EVIDENCE,validDate} from './backup-round-analysis.js';
+import {postcodeSector,backupFresh,mondayOf,slotFor,MAX_BACKUP_RULES,MIN_EVIDENCE,validDate,BACKUP_DETECTOR_VERSION} from './backup-round-analysis.js';
 export const WEEKDAYS=Object.freeze(['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday']);
 const DAY=86400000, UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const dateMs=value=>{
@@ -35,7 +35,7 @@ export function normaliseSchedule(input){
  if(!Array.isArray(raw)||raw.length>100)throw Error('Enter up to 100 unavailable cleaning dates.');
  const blockedDates=[...new Set(raw.map(d=>iso(dateMs(d))))].sort();
  if(backup&&(!validDate(input.backupAsOf)||mondayOf(input.backupAsOf)!==anchorMonday))throw Error('Invalid backup date or rota anchor.');
- return {mode:input.mode,cycleWeeks,delayDays,anchorMonday,allowSameDay:input.allowSameDay===true,rounds,blockedDates,...(backup?{backupAsOf:input.backupAsOf}:{})};
+ return {mode:input.mode,cycleWeeks,delayDays,anchorMonday,allowSameDay:input.allowSameDay===true,rounds,blockedDates,...(backup?{backupAsOf:input.backupAsOf,...(input.detectorVersion===BACKUP_DETECTOR_VERSION?{detectorVersion:BACKUP_DETECTOR_VERSION}:{})}:{})};
 }
 export function bindCurrentRounds(schedule,groups){
  const s=normaliseSchedule(schedule);
@@ -51,6 +51,7 @@ export function calculateSchedule(schedule,nextEmptyDate,groups,{today=ukBooking
  const s=normaliseSchedule(schedule);
  const held=reason=>({verified:false,reason});
  if(s.mode==='manual')return held('schedule_not_configured');
+ if(s.mode==='backup'&&s.detectorVersion!==BACKUP_DETECTOR_VERSION)return held('backup_reanalysis_required');
  if(s.mode==='backup'&&!backupFresh(s.backupAsOf,today))return held('backup_stale');
  const sector=s.mode==='backup'?postcodeSector(postcode):null;
  if(s.mode==='backup'&&!sector)return held('postcode_not_matched');
@@ -68,7 +69,7 @@ export function calculateSchedule(schedule,nextEmptyDate,groups,{today=ukBooking
  return {verified:false,date:cleaningDate,jobGroup:round.groupId,groupLabel:current.description,week,...(sector?{sector}:{}),reason:'proposed_schedule_only'};
 }
 export const SCHEDULE_REASONS=Object.freeze({
- backup_stale:'Refresh the Squeegee backup (older than 28 days)',postcode_not_matched:'Enter a valid UK postcode',no_detected_area_round:'No unambiguous round detected for this postcode sector and date — review required',
+ backup_reanalysis_required:'Reanalyse your backup using the improved round-cycle detector',backup_stale:'Refresh the Squeegee backup (older than 28 days)',postcode_not_matched:'Enter a valid UK postcode',no_detected_area_round:'No unambiguous round detected for this postcode sector and date — review required',
  schedule_not_configured:'Scheduling rules not set up',outside_booking_window:'Cleaning date outside the booking window',
  same_day_booking_review:'Same-day bookings are not enabled',unavailable_cleaning_date:'Cleaning date is blocked',
  before_cycle_start:'Date is before the configured rota',no_round_for_cleaning_day:'No round mapped for that cleaning day',

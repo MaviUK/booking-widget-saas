@@ -1,5 +1,5 @@
 import { normaliseSchedule } from './scheduling.js';
-import { backupFresh } from './backup-round-analysis.js';
+import { backupFresh,BACKUP_DETECTOR_VERSION } from './backup-round-analysis.js';
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const SETUP_STEPS=Object.freeze([
  {tab:'connection',title:'Connect Squeegee',description:'Save your API key and verify read access.'},
@@ -33,18 +33,19 @@ export function setupProgress(b,{preview=null,dirty=false,controls=null,today}={
  const connected=!!b?.connected&&b.verificationStatus==='verified'&&!!b.verifiedAt;
  const services=Array.isArray(settings.services)?settings.services:[];
  const mapped=services.filter(s=>UUID.test(s?.squeegeeServiceId||'')).length;
- let schedule=false,stale=false,backup=false;
+ let schedule=false,stale=false,backup=false,reanalysis=false;
  try{
   const s=normaliseSchedule(settings.schedule);
   backup=s.mode==='backup';stale=backup&&!backupFresh(s.backupAsOf,today);
-  schedule=s.mode!=='manual'&&!stale;
+  reanalysis=backup&&s.detectorVersion!==BACKUP_DETECTOR_VERSION;
+  schedule=s.mode!=='manual'&&!stale&&!reanalysis;
  }catch{/* invalid saved settings are not complete */}
  const tested=preview&&preview.key===previewKey(b)?preview.outcome:null;
  const website=Array.isArray(settings.allowedOrigins)&&settings.allowedOrigins.some(approvedWebsite);
  const statuses=[
   {done:connected,detail:connected?'API access verified':b?.connected?'Key saved — verify access':'Add your Squeegee API key'},
   {done:mapped>0&&mapped===services.length,detail:mapped+' of '+services.length+' saved options mapped'},
-  {done:schedule,detail:stale?'Backup expired — upload a fresh copy':schedule?backup?'Detected area rules saved':'Manual rota saved':'Save a cleaning rota'},
+  {done:schedule,detail:stale?'Backup expired — upload a fresh copy':reanalysis?'Reanalyse the backup using the improved detector':schedule?backup?'Detected area rules saved':'Manual rota saved':'Save a cleaning rota'},
   {done:tested==='tested',detail:tested==='tested'?'Read-only test planned successfully in this session':tested==='review'?'Test needs review — check the result':'Run a read-only test with the saved form'},
   {done:website,detail:website?'Website address saved — copy and install code separately':'Save your HTTPS website address'}
  ];

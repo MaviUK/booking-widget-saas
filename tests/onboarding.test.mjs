@@ -25,7 +25,7 @@ test('only verified connection and every mapped service count as done',()=>{
  assert.equal(p.steps[1].done,false);assert.equal(p.nextTab,'services');
 });
 test('backup expiry and invalid rota require fresh setup',()=>{
- const schedule={mode:'backup',cycleWeeks:4,anchorMonday:'2026-11-09',backupAsOf:'2026-11-12',delayDays:0,allowSameDay:false,blockedDates:[],rounds:[{week:1,day:0,groupId:id(3),label:'Round 1',sector:'BT20 4',evidence:3}]};
+ const schedule={mode:'backup',detectorVersion:2,cycleWeeks:4,anchorMonday:'2026-11-09',backupAsOf:'2026-11-12',delayDays:0,allowSameDay:false,blockedDates:[],rounds:[{week:1,day:0,groupId:id(3),label:'Round 1',sector:'BT20 4',evidence:3}]};
  const b={...complete,settings:{...complete.settings,schedule}};
  assert.equal(setupProgress(b,{today:'2026-12-10'}).steps[2].done,true);
  const p=setupProgress(b,{today});assert.equal(p.steps[2].done,false);assert.match(p.steps[2].detail,/expired/);
@@ -66,4 +66,12 @@ test('launch controls appear once in overview; advanced diagnostics and email se
  assert.equal((html.match(/id="production-enabled"/g)||[]).length,1);
  assert.match(html,/id="production-enabled" type="checkbox" disabled/);
  assert.match(html,/id="scheduled-test-panel"/);assert.match(html,/id="email-settings-form"/);assert.match(html,/id="backup-round-file"/);
+});
+
+test('legacy backup rules prompt reanalysis without erasing the approved settings',()=>{
+ const schedule={mode:'backup',cycleWeeks:4,anchorMonday:'2026-12-07',backupAsOf:'2026-12-12',delayDays:0,rounds:[{week:1,day:0,groupId:id(3),sector:'BT20 4',evidence:3}]};
+ const b={...complete,settings:{...complete.settings,schedule}};
+ const p=setupProgress(b,{today});
+ assert.equal(p.steps[2].done,false);assert.match(p.steps[2].detail,/Reanalyse/);
+ assert.equal(setupProgress({...b,settings:{...b.settings,schedule:{...schedule,detectorVersion:2}}},{today}).steps[2].done,true);
 });

@@ -1695,7 +1695,7 @@ function initialiseScheduleFields(b){
  const s=normaliseSchedule(b.settings?.schedule);
  resetBackupAnalysis();
  scheduleStoredRounds=s.mode==='rounds'?(s.rounds||[]):[];
- el('form-backup-rules').value=s.mode==='backup'?JSON.stringify({asOf:s.backupAsOf,cycleWeeks:s.cycleWeeks,anchorMonday:s.anchorMonday,rules:s.rounds}):'';
+ el('form-backup-rules').value=s.mode==='backup'?JSON.stringify({asOf:s.backupAsOf,cycleWeeks:s.cycleWeeks,anchorMonday:s.anchorMonday,detectorVersion:s.detectorVersion,rules:s.rounds}):'';
  paintApprovedBackup();
  el('form-schedule-mode').value=s.mode;
  el('form-schedule-delay').value=String(s.delayDays??0);
@@ -1715,7 +1715,7 @@ function readScheduleDraft(){
   if(!raw)throw Error('Detect and approve your Squeegee backup rounds first.');
   const p=JSON.parse(raw);
   if(p.cycleWeeks!==Number(el('form-schedule-cycle').value))throw Error('The rota cycle changed. Detect and approve the rounds again.');
-  return normaliseSchedule({mode:'backup',cycleWeeks:p.cycleWeeks,anchorMonday:p.anchorMonday,backupAsOf:p.asOf,rounds:p.rules,delayDays:Number(el('form-schedule-delay').value),allowSameDay:el('form-schedule-same-day').checked,blockedDates:el('form-schedule-blocked').value.split(/\s+/).filter(Boolean)});
+  return normaliseSchedule({mode:'backup',cycleWeeks:p.cycleWeeks,anchorMonday:p.anchorMonday,backupAsOf:p.asOf,detectorVersion:p.detectorVersion,rounds:p.rules,delayDays:Number(el('form-schedule-delay').value),allowSameDay:el('form-schedule-same-day').checked,blockedDates:el('form-schedule-blocked').value.split(/\s+/).filter(Boolean)});
  }
  return normaliseSchedule({mode:'rounds',cycleWeeks:Number(el('form-schedule-cycle').value),delayDays:Number(el('form-schedule-delay').value),anchorMonday:el('form-schedule-anchor').value,allowSameDay:el('form-schedule-same-day').checked,rounds:scheduleSelections(),blockedDates:el('form-schedule-blocked').value.split(/\s+/).filter(Boolean)});
 }
@@ -1742,7 +1742,7 @@ let backupWorker=null,backupRun=0,backupProposal=null;
 function resetBackupAnalysis(keepFile=false){
  backupRun++;if(backupWorker)backupWorker.terminate();backupWorker=null;backupProposal=null;
  if(keepFile!==true)el('backup-round-file').value='';el('backup-round-progress').hidden=true;el('backup-round-progress').value=0;
- el('backup-round-proposal').hidden=true;el('backup-round-table').replaceChildren();
+ el('backup-round-proposal').hidden=true;el('backup-round-table').replaceChildren();el('backup-normal-rounds').replaceChildren();
  el('backup-round-analyze').disabled=false;el('backup-round-cancel').hidden=true;
  el('backup-round-status').textContent='Select a recent backup and use a verified Squeegee connection.';
 }
@@ -1761,11 +1761,20 @@ function renderBackupTable(target,rules,selectable=false){
  }
  table.append(body);target.append(table);
 }
+function renderNormalRoundPatterns(patterns){
+ const target=el('backup-normal-rounds');target.replaceChildren();
+ for(const r of patterns){
+  const row=document.createElement('div');row.className='backup-round-pattern';
+  const title=document.createElement('strong');title.textContent=r.label||'Unnamed round';
+  const details=document.createElement('span');details.textContent=r.status==='detected'?'Week '+r.weeks.join(' / ')+' · '+WEEKDAYS[r.day]+' · '+r.support+'/'+r.customers+' customers ('+r.share+'%)'+(r.exceptionVisits?' · '+r.exceptionVisits+' off-cycle visits ignored':''):'Needs review · strongest pattern '+r.support+'/'+r.customers+' customers ('+r.share+'%)';
+  row.append(title,details);target.append(row);
+ }
+}
 function paintApprovedBackup(){
  const raw=el('form-backup-rules').value;el('backup-round-saved').hidden=!raw;
  if(!raw){el('backup-round-saved-table').replaceChildren();return;}
  const p=JSON.parse(raw);
- el('backup-round-saved-summary').textContent=p.rules.length+' rules · backup '+p.asOf+' · week 1 starts '+p.anchorMonday+' · '+p.cycleWeeks+'-week cycle';
+ el('backup-round-saved-summary').textContent=p.rules.length+' rules · backup '+p.asOf+' · week 1 starts '+p.anchorMonday+' · '+p.cycleWeeks+'-week cycle'+(p.detectorVersion===2?'':' · Older detector — reanalyse your backup before using these rules.');
  renderBackupTable(el('backup-round-saved-table'),p.rules);
 }
 el('backup-round-cancel').addEventListener('click',resetBackupAnalysis);
@@ -1784,7 +1793,7 @@ el('backup-round-analyze').addEventListener('click',async()=>{
   const result=await admin('POST',{action:'list_squeegee_job_groups',businessId:b.id});
   if(!current()){if(run===backupRun)finish();return;}
   if(!result.jobGroups?.length)throw Error('No current Squeegee rounds found.');
-  const worker=new Worker('/assets/backup-round-worker.js?v=backup-round-match-20261213',{type:'module'});backupWorker=worker;
+  const worker=new Worker('/assets/backup-round-worker.js?v=round-cycle-v2',{type:'module'});backupWorker=worker;
   let liveLookupStarted=false;
   worker.onmessage=async e=>{
    if(!current()){worker.terminate();if(run===backupRun)finish();return;}
@@ -1815,9 +1824,10 @@ el('backup-round-analyze').addEventListener('click',async()=>{
    if(m.type==='complete'){
     finish();backupProposal=m.result;const s=backupProposal.summary;
     status.textContent=backupProposal.rules.length?'Backup analysed locally. Review the detected rounds.':'No unambiguous postcode-sector rounds detected. Check the backup and cycle, or configure rounds manually.';
-    el('backup-round-summary').textContent='Backup '+backupProposal.asOf+' · week 1 starts '+backupProposal.anchorMonday+' · '+s.activeCustomers+' active customers · '+s.matchedJobs+' jobs with recent schedule evidence · '+backupProposal.rules.length+' suggested rules · '+s.ambiguous+' conflicting area/day slots · '+s.lowEvidence+' slots with too little evidence · '+s.missingPostcodes+' customers without a recognized postcode · '+s.unknownGroups+' jobs with unavailable groups. '+s.activeJobs+' active job records · '+s.weeklyJobs+' compatible weekly jobs · '+s.eligibleJobs+' eligible job IDs · '+s.recentOccurrences+' recent dated occurrences · '+s.missingGroupJobs+' missing backup round IDs · '+s.liveResolved+' matched via current Squeegee · '+s.unresolvedGroups+' still without round IDs · '+s.invalidIdentityJobs+' invalid job identities · '+s.noDates+' jobs without matching visit dates'+(s.liveLookup==='unavailable'?' · current Squeegee lookup incomplete; missing rounds held for review':s.liveLookup==='complete'?' · '+s.liveAssignmentCount+' current round assignments returned from '+s.liveCustomersWithJobs+' customers with jobs':'')+'.';
+    el('backup-round-summary').textContent='Backup '+backupProposal.asOf+' · week 1 starts '+backupProposal.anchorMonday+' · '+s.activeCustomers+' active customers · '+s.matchedJobs+' jobs with recent schedule evidence · '+backupProposal.rules.length+' suggested rules · '+s.normalRounds+' normal round patterns · '+s.uncertainRounds+' rounds need review · '+s.ignoredExceptionVisits+' off-cycle visits ignored · '+s.outsideCycleJobs+' jobs without recent normal-cycle evidence · '+s.ambiguous+' conflicting area/day slots · '+s.lowEvidence+' slots with too little evidence · '+s.missingPostcodes+' customers without a recognized postcode · '+s.unknownGroups+' jobs with unavailable groups. '+s.activeJobs+' active job records · '+s.weeklyJobs+' compatible weekly jobs · '+s.eligibleJobs+' eligible job IDs · '+s.recentOccurrences+' recent dated occurrences · '+s.missingGroupJobs+' missing backup round IDs · '+s.liveResolved+' matched via current Squeegee · '+s.unresolvedGroups+' still without round IDs · '+s.invalidIdentityJobs+' invalid job identities · '+s.noDates+' jobs without matching visit dates'+(s.liveLookup==='unavailable'?' · current Squeegee lookup incomplete; missing rounds held for review':s.liveLookup==='complete'?' · '+s.liveAssignmentCount+' current round assignments returned from '+s.liveCustomersWithJobs+' customers with jobs':'')+'.';
     el('backup-round-proposal').hidden=false;
     el('backup-round-apply').disabled=!backupProposal.rules.length;
+    renderNormalRoundPatterns(backupProposal.roundPatterns||[]);
     renderBackupTable(el('backup-round-table'),backupProposal.rules,true);
    }
   };
@@ -1830,7 +1840,7 @@ el('backup-round-apply').addEventListener('click',()=>{
  const rules=[...el('backup-round-table').querySelectorAll('input[data-rule-index]:checked')].map(c=>backupProposal.rules[Number(c.dataset.ruleIndex)]);
  if(!rules.length){el('backup-round-status').textContent='Select at least one correct rule.';return;}
  if(!confirm('Approve '+rules.length+' detected postcode-sector rules? Review all selected rounds. They will be used only after saving the form settings.'))return;
- const p={asOf:backupProposal.asOf,cycleWeeks:backupProposal.cycleWeeks,anchorMonday:backupProposal.anchorMonday,rules};
+ const p={asOf:backupProposal.asOf,cycleWeeks:backupProposal.cycleWeeks,anchorMonday:backupProposal.anchorMonday,detectorVersion:backupProposal.detectorVersion,rules};
  el('form-backup-rules').value=JSON.stringify(p);paintApprovedBackup();updateDraftStatus();
  el('backup-round-status').textContent='Detected rules approved in your draft. Press Save form settings to activate them in the preview.';
 });
