@@ -1,5 +1,5 @@
 // A tab change changes visibility only; all form controls stay mounted.
-export const DASHBOARD_TABS = Object.freeze(['overview','services','layout','scheduling','appearance','connection','testing','website','preview']);
+export const DASHBOARD_TABS = Object.freeze(['overview','services','layout','scheduling','appearance','connection','emails','testing','website','preview']);
 export const SETTINGS_TABS = Object.freeze(['services','layout','scheduling','appearance','website']);
 export function dashboardTab(value) {
   return DASHBOARD_TABS.includes(value) ? value : 'overview';
