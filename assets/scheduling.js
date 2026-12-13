@@ -35,7 +35,7 @@ export function normaliseSchedule(input){
  if(!Array.isArray(raw)||raw.length>100)throw Error('Enter up to 100 unavailable cleaning dates.');
  const blockedDates=[...new Set(raw.map(d=>iso(dateMs(d))))].sort();
  if(backup&&(!validDate(input.backupAsOf)||mondayOf(input.backupAsOf)!==anchorMonday))throw Error('Invalid backup date or rota anchor.');
- return {mode:input.mode,cycleWeeks,delayDays,anchorMonday,allowSameDay:input.allowSameDay===true,rounds,blockedDates,...(backup?{backupAsOf:input.backupAsOf,...(input.detectorVersion===BACKUP_DETECTOR_VERSION?{detectorVersion:BACKUP_DETECTOR_VERSION}:{})}:{})};
+ return {mode:input.mode,cycleWeeks,delayDays,anchorMonday,allowSameDay:input.allowSameDay===true,rounds,blockedDates,...(backup?{backupAsOf:input.backupAsOf,...([2,BACKUP_DETECTOR_VERSION].includes(input.detectorVersion)?{detectorVersion:input.detectorVersion}:{})}:{})};
 }
 export function bindCurrentRounds(schedule,groups){
  const s=normaliseSchedule(schedule);

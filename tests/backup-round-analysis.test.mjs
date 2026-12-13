@@ -36,7 +36,7 @@ test('conflicting groups, low evidence, unknown groups and shifted dates do not 
  seed(s,4,'BT20 4BB',id(2));seed(s,5,'BT19 1AA');seed(s,6,'BT23 4AA',id(99));
  seed(s,7,'BT22 1AA',id(1),{},['2026-11-09','2026-12-08']);
  const p=finishRoundAnalysis(s,groups);
- assert.equal(p.rules.length,0);assert.equal(p.summary.uncertainRounds,1);assert.equal(p.summary.ambiguous,1);assert.equal(p.summary.lowEvidence,2);assert.equal(p.summary.unknownGroups,1);assert.equal(p.summary.unreliableJobs,1);
+ assert.equal(p.rules.length,0);assert.equal(p.summary.uncertainRounds,1);assert.equal(p.summary.ambiguous,1);assert.equal(p.summary.lowEvidence,1);assert.equal(p.summary.unknownGroups,1);assert.equal(p.summary.unreliableJobs,2);
 });
 test('multiple bins from the same property count as one customer, and inactive jobs do not vote',()=>{
  const s=state(),customer=id(101);
@@ -98,13 +98,13 @@ test('whole-round phase beats two-week catch-up visits without hard-coding group
  const s=state(),ordinary=['2026-10-26','2026-11-23'],catchup=['2026-11-09','2026-12-07'];
  // All three areas share the same group, but some customers were cleaned
  // two weeks later after a missed scheduled visit.
- for(let n=1;n<=12;n++)seed(s,n,'BT23 4AA',id(1),{},ordinary);
- for(let n=13;n<=16;n++)seed(s,n,'BT23 5AA',id(1),{},[...ordinary,'2026-12-07']);
- for(let n=17;n<=19;n++)seed(s,n,'BT23 7AA',id(1),{},catchup);
- for(let n=20;n<=25;n++)seed(s,n,'BT23 4AA',id(2));
+ for(let n=1;n<=20;n++)seed(s,n,'BT23 4AA',id(1),{},ordinary);
+ for(let n=21;n<=23;n++)seed(s,n,'BT23 5AA',id(1),{},[...ordinary,'2026-12-07']);
+ for(let n=24;n<=26;n++)seed(s,n,'BT23 7AA',id(1),{},catchup);
+ for(let n=27;n<=32;n++)seed(s,n,'BT23 4AA',id(2));
  const p=finishRoundAnalysis(s,groups);
- assert.equal(p.detectorVersion,2);assert.equal(p.summary.normalRounds,2);
- assert.equal(p.summary.ignoredExceptionVisits,10);assert.equal(p.summary.outsideCycleJobs,3);
+ assert.equal(p.detectorVersion,3);assert.equal(p.summary.normalRounds,2);
+ assert.equal(p.summary.ignoredExceptionVisits,6);assert.equal(p.summary.outsideCycleJobs,3);
  const first=p.rules.filter(r=>r.groupId===id(1));
  assert.deepEqual(first.map(r=>[r.sector,r.week,r.day]),[['BT23 4',3,0],['BT23 5',3,0]]);
  assert.ok(!p.rules.some(r=>r.groupId===id(1)&&r.week===1));
@@ -156,4 +156,34 @@ test('several jobs for the same customer cannot outvote distinct customers with 
  const p=finishRoundAnalysis(s,groups);
  assert.equal(p.roundPatterns[0].support,5);assert.equal(p.roundPatterns[0].customers,6);
  assert.equal(p.rules.length,1);assert.equal(p.rules[0].week,1);assert.equal(p.rules[0].evidence,5);
+});
+
+test('four-week evidence uses exactly November 15 to December 12 and ignores old conflicting phases',()=>{
+ const s=state();
+ assert.equal(s.windowStart,'2026-11-15');
+ // Older visits favoured week 1, but the latest complete cycle is week 3.
+ for(let n=1;n<=6;n++)seed(s,n,'BT23 4AA',id(1),{},['2026-09-14','2026-10-12','2026-11-09','2026-11-23']);
+ const p=finishRoundAnalysis(s,groups);
+ assert.equal(p.windowStart,'2026-11-15');assert.equal(p.summary.olderOccurrences,18);
+ assert.equal(p.summary.recentOccurrences,6);assert.equal(p.rules.length,1);
+ assert.equal(p.rules[0].week,3);assert.equal(p.rules[0].evidence,6);
+ const schedule=policy(p);
+ for(const d of ['2026-12-21','2027-01-18','2027-02-15'])assert.equal(calculateSchedule(schedule,d,groups,{today,postcode:'BT23 4AA'}).jobGroup,id(1));
+ assert.equal(calculateSchedule(schedule,'2027-01-04',groups,{today,postcode:'BT23 4AA'}).reason,'no_detected_area_round');
+});
+test('evidence window is inclusive at both ends, excludes earlier and future visits, and follows configured cycle length',()=>{
+ for(const cycle of [1,2,4,8]){
+  const s=makeRoundState('2026-12-12',cycle,today);
+  const start=s.windowStart,dayBefore=new Date(Date.parse(start+'T12:00:00Z')-86400000).toISOString().slice(0,10);
+  seed(s,1,'BT20 4AA',id(1),{frequencyInterval:cycle},[dayBefore,start,'2026-12-12','2026-12-13']);
+  assert.equal(s.olderOccurrences,1);assert.equal(s.recentOccurrences,2);
+  assert.equal((Date.parse(s.asOf)-Date.parse(start))/86400000,cycle*7-1);
+ }
+});
+test('old-only evidence cannot establish an area or round, and version 2 rules remain held',()=>{
+ const s=state();for(let n=1;n<=5;n++)seed(s,n,'BT20 4AA',id(1),{},['2026-10-12','2026-11-09']);
+ const p=finishRoundAnalysis(s,groups);assert.equal(p.rules.length,0);assert.equal(p.summary.noDates,5);
+ const previous=normaliseSchedule({...policy(proposal()),detectorVersion:2});
+ assert.equal(previous.detectorVersion,2);
+ assert.equal(calculateSchedule(previous,'2027-01-04',groups,{today,postcode:'BT20 4AA'}).reason,'backup_reanalysis_required');
 });
