@@ -113,7 +113,7 @@ test('UK date bounds are inclusive and reject impossible calendar dates',()=>{
 });
 
 test('town-mode booking requests require an approved town and retain the complete postcode',()=>{
- const day=ukBookingToday(),townSettings=normaliseSettings({...settings,schedule:{mode:'backup',detectorVersion:4,areaMode:'town',cycleWeeks:4,backupAsOf:day,anchorMonday:mondayOf(day),delayDays:1,rounds:[{town:'Bangor',week:1,day:0,groupId:external,evidence:3}]}});
+ const day=ukBookingToday(),townSettings=normaliseSettings({...settings,schedule:{mode:'backup',detectorVersion:5,areaMode:'town',cycleWeeks:4,backupAsOf:day,anchorMonday:mondayOf(day),delayDays:1,rounds:[{town:'Bangor',week:1,day:0,groupId:external,evidence:3}]}});
  const input={...contact,serviceId:'black-four',nextEmptyDate:emptyDate};
  assert.throws(()=>normaliseBookingRequest(input,townSettings),/Choose a town/);
  assert.throws(()=>normaliseBookingRequest({...input,town:'Unknown'},townSettings),/Choose a town/);

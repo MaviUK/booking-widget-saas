@@ -1,5 +1,5 @@
 import { emptyDateBounds,ukBookingToday,validateNextEmptyDate } from './booking-date.js';
-import {postcodeSector,backupFresh,mondayOf,slotFor,MAX_BACKUP_RULES,MIN_EVIDENCE,validDate,BACKUP_DETECTOR_VERSION,backupEvidenceWindowStart,townKey,areaRuleKey,townLabel} from './backup-round-analysis.js?v=current-rota-v4';
+import {postcodeSector,backupFresh,mondayOf,slotFor,MAX_BACKUP_RULES,MIN_EVIDENCE,validDate,BACKUP_DETECTOR_VERSION,backupEvidenceWindowStart,townKey,areaRuleKey,townLabel} from './backup-round-analysis.js?v=local-towns-v5';
 export const WEEKDAYS=Object.freeze(['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday']);
 const DAY=86400000, UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const dateMs=value=>{
@@ -38,7 +38,7 @@ export function normaliseSchedule(input){
  if(!Array.isArray(raw)||raw.length>100)throw Error('Enter up to 100 unavailable cleaning dates.');
  const blockedDates=[...new Set(raw.map(d=>iso(dateMs(d))))].sort();
  if(backup&&(!validDate(input.backupAsOf)||mondayOf(input.backupAsOf)!==anchorMonday))throw Error('Invalid backup date or rota anchor.');
- return {mode:input.mode,cycleWeeks,delayDays,anchorMonday,allowSameDay:input.allowSameDay===true,rounds,blockedDates,...(backup?{backupAsOf:input.backupAsOf,...([2,3,BACKUP_DETECTOR_VERSION].includes(input.detectorVersion)?{detectorVersion:input.detectorVersion}:{}),...(input.detectorVersion===BACKUP_DETECTOR_VERSION||input.areaMode!=null?{areaMode}:{})}:{})};
+ return {mode:input.mode,cycleWeeks,delayDays,anchorMonday,allowSameDay:input.allowSameDay===true,rounds,blockedDates,...(backup?{backupAsOf:input.backupAsOf,...([2,3,4,BACKUP_DETECTOR_VERSION].includes(input.detectorVersion)?{detectorVersion:input.detectorVersion}:{}),...(input.detectorVersion===BACKUP_DETECTOR_VERSION||input.areaMode!=null?{areaMode}:{})}:{})};
 }
 // Old rules remain readable, but cannot be saved as a new approved rota.
 export const BACKUP_REANALYSIS_MESSAGE='These backup rules were detected by an older version. Reopen Scheduling, detect rounds again, then press Approve and save rounds.';

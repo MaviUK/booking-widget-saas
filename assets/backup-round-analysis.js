@@ -2,7 +2,7 @@
 // backup. All customer/job identities exist only in the isolated local worker.
 import {ukBookingToday} from './booking-date.js';
 export const MAX_BACKUP_RULES=300,MAX_BACKUP_AGE_DAYS=28,MIN_EVIDENCE=3;
-export const BACKUP_DETECTOR_VERSION=4,MIN_ROUND_SHARE=0.75;
+export const BACKUP_DETECTOR_VERSION=5,MIN_ROUND_SHARE=0.75;
 const DAY=86400000,UUID=/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const id=v=>typeof v==='string'&&UUID.test(v)?v.toLowerCase():null;
 export function validDate(v){return typeof v==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v)&&Number.isFinite(Date.parse(v+'T12:00:00Z'))&&new Date(v+'T12:00:00Z').toISOString().slice(0,10)===v;}
@@ -52,7 +52,7 @@ export function townLabel(value){
 }
 export function townForAddress(address){
  if(address&&typeof address==='object'){
-  for(const k of ['postTown','postalTown','town','city','locality','village']){
+  for(const k of ['village','locality','town','city','postTown','postalTown']){
    const t=townKey(address[k]);if(t)return t;
   }
  }
@@ -63,8 +63,19 @@ export function townForAddress(address){
  const before=text.replace(/\b(?:GIR\s*0AA|[A-Z]{1,2}\d[A-Z\d]?\s*\d[A-Z]{2})\b[\s\S]*$/i,'');
  const parts=before.split(/[,\n]/).map(p=>p.trim()).filter(Boolean);
  while(parts.length&&ADMIN.test(parts.at(-1)))parts.pop();
- if(parts.length<2||!parts.slice(0,-1).some(p=>/\d/.test(p)||STREET_SUFFIX.test(p)))return null;
- return townKey(parts.at(-1));
+ // A UK service address may contain both the actual village/town and
+ // a larger postal town, e.g. "12 Sample Road, Comber, Newtownards".
+ // The first clearly separated locality AFTER the street is the service
+ // area; using the last component collapses nearby towns into one.
+ // Do not guess when a house number is the only identifiable street cue.
+ let street=-1;
+ for(let i=0;i<parts.length;i++){
+  const p=parts[i];
+  if(/\d/.test(p)&&/\p{L}/u.test(p)||STREET_SUFFIX.test(p))street=i;
+ }
+ if(street<0||street>=parts.length-1)return null;
+ const localities=parts.slice(street+1).filter(p=>!ADMIN.test(p));
+ return localities.length?townKey(localities[0]):null;
 }
 export function areaRuleKey(rule){return rule?.town??rule?.sector??'';}
 export function backupEvidenceWindowStart(asOf,cycleWeeks){
@@ -176,7 +187,7 @@ function addToSet(map,key,value){
 export function finishRoundAnalysis(s,groups){
  if(!s.records||!s.activeCustomers)throw Error('No active Squeegee customer records were found.');
  const known=new Map(groups.filter(g=>id(g.id)).map(g=>[g.id.toLowerCase(),String(g.description||'').slice(0,100)]));
- const roundEvidence=new Map(),cells=new Map(),uncertainCells=new Set(),roundPatterns=[];
+ const roundEvidence=new Map(),cells=new Map(),uncertainCells=new Map(),roundPatterns=[];
  let matchedJobs=0,unknownGroups=0,unreliableJobs=0,unresolvedGroups=0,noDates=0;
  let uncertainRounds=0,ignoredExceptionVisits=0,outsideCycleJobs=0,ambiguousJobPatterns=0;
  let configuredJobs=0,historyFallbackJobs=0,configurationConflicts=0,ignoredHistoricalVisits=0;
@@ -237,7 +248,11 @@ export function finishRoundAnalysis(s,groups){
     if(!j.area)continue;
     for(const p of patterns.values()){
      if(!recentEnough(p.dates.at(-1)))continue;
-     for(const week of p.weeks)uncertainCells.add(j.area+'|'+week+'|'+p.day);
+     for(const week of p.weeks){
+      const cellKey=j.area+'|'+week+'|'+p.day;
+      if(!uncertainCells.has(cellKey))uncertainCells.set(cellKey,{area:j.area,week,day:p.day,groups:new Map()});
+      addToSet(uncertainCells.get(cellKey).groups,group,j.customer);
+     }
     }
    }
    roundPatterns.push(info);continue;
@@ -260,15 +275,29 @@ export function finishRoundAnalysis(s,groups){
   }
   roundPatterns.push(info);
  }
- const rules=[];let ambiguous=0,lowEvidence=0;
- for(const [cellKey,cell] of cells){
-  if(cell.groups.size!==1||uncertainCells.has(cellKey)){ambiguous++;continue;}
-  const [[group,customers]]=cell.groups;
-  if(customers.size<MIN_EVIDENCE){lowEvidence++;continue;}
-  rules.push({[s.areaMode==='town'?'town':'sector']:cell.area,week:cell.week,day:cell.day,groupId:group,label:known.get(group),evidence:customers.size});
+ const rules=[],reviewAreas=[];let ambiguous=0,lowEvidence=0;
+ const areaField=s.areaMode==='town'?'town':'sector';
+ function hold(cell,reason,other){
+  const candidates=new Map();
+  for(const source of [cell,other]){
+   if(!source)continue;
+   for(const [group,customers] of source.groups)for(const customer of customers)addToSet(candidates,group,customer);
+  }
+  reviewAreas.push({[areaField]:cell.area,week:cell.week,day:cell.day,reason,candidates:[...candidates].map(([group,customers])=>({label:known.get(group),evidence:customers.size})).sort((a,b)=>a.label.localeCompare(b.label,undefined,{numeric:true}))});
  }
- rules.sort((a,b)=>areaRuleKey(a).localeCompare(areaRuleKey(b))||a.week-b.week||a.day-b.day||a.groupId.localeCompare(b.groupId));
+ for(const [cellKey,cell] of cells){
+  if(cell.groups.size!==1||uncertainCells.has(cellKey)){
+   ambiguous++;hold(cell,'conflicting_rounds',uncertainCells.get(cellKey));continue;
+  }
+  const [[group,customers]]=cell.groups;
+  if(customers.size<MIN_EVIDENCE){lowEvidence++;hold(cell,'low_evidence');continue;}
+  rules.push({[areaField]:cell.area,week:cell.week,day:cell.day,groupId:group,label:known.get(group),evidence:customers.size});
+ }
+ for(const [key,cell] of uncertainCells)if(!cells.has(key))hold(cell,'uncertain_round');
+ const byArea=(a,b)=>areaRuleKey(a).localeCompare(areaRuleKey(b))||a.week-b.week||a.day-b.day;
+ rules.sort((a,b)=>byArea(a,b)||a.groupId.localeCompare(b.groupId));
+ reviewAreas.sort((a,b)=>a.week-b.week||a.day-b.day||areaRuleKey(a).localeCompare(areaRuleKey(b)));
  roundPatterns.sort((a,b)=>a.label.localeCompare(b.label,undefined,{numeric:true})||a.groupId.localeCompare(b.groupId));
  if(rules.length>MAX_BACKUP_RULES)throw Error('More than 300 reliable area/day rules were found. This version needs a smaller coverage configuration.');
- return {detectorVersion:BACKUP_DETECTOR_VERSION,areaMode:s.areaMode,asOf:s.asOf,windowStart:s.windowStart,cycleWeeks:s.cycleWeeks,anchorMonday:s.anchorMonday,rules,roundPatterns,summary:{activeCustomers:s.activeCustomers,missingPostcodes:s.missingPostcodes,missingTowns:s.missingTowns,missingAreaJobs:s.missingAreaJobs,eligibleJobs:s.jobs.size,matchedJobs,unknownGroups,unreliableJobs,unsupportedJobs:s.unsupportedJobs,activeJobs:s.activeJobs,weeklyJobs:s.weeklyJobs,missingGroupJobs:s.missingGroupJobs,invalidIdentityJobs:s.invalidIdentityJobs,missingSectorJobs:s.missingSectorJobs,recentOccurrences:s.recentOccurrences,olderOccurrences:s.olderOccurrences,occurrenceIdentityRejected:s.occurrenceIdentityRejected,liveResolved:s.liveResolved,liveConflicts:s.liveConflicts,unresolvedGroups,noDates,ambiguous,lowEvidence,normalRounds:roundPatterns.length-uncertainRounds,uncertainRounds,uncertainAreaSlots:uncertainCells.size,ignoredExceptionVisits,outsideCycleJobs,ambiguousJobPatterns,configuredJobs,historyFallbackJobs,configurationConflicts,ignoredHistoricalVisits}};
+ return {detectorVersion:BACKUP_DETECTOR_VERSION,areaMode:s.areaMode,asOf:s.asOf,windowStart:s.windowStart,cycleWeeks:s.cycleWeeks,anchorMonday:s.anchorMonday,rules,roundPatterns,reviewAreas:reviewAreas.slice(0,MAX_BACKUP_RULES),reviewAreasTotal:reviewAreas.length,summary:{activeCustomers:s.activeCustomers,missingPostcodes:s.missingPostcodes,missingTowns:s.missingTowns,missingAreaJobs:s.missingAreaJobs,eligibleJobs:s.jobs.size,matchedJobs,unknownGroups,unreliableJobs,unsupportedJobs:s.unsupportedJobs,activeJobs:s.activeJobs,weeklyJobs:s.weeklyJobs,missingGroupJobs:s.missingGroupJobs,invalidIdentityJobs:s.invalidIdentityJobs,missingSectorJobs:s.missingSectorJobs,recentOccurrences:s.recentOccurrences,olderOccurrences:s.olderOccurrences,occurrenceIdentityRejected:s.occurrenceIdentityRejected,liveResolved:s.liveResolved,liveConflicts:s.liveConflicts,unresolvedGroups,noDates,ambiguous,lowEvidence,normalRounds:roundPatterns.length-uncertainRounds,uncertainRounds,uncertainAreaSlots:uncertainCells.size,ignoredExceptionVisits,outsideCycleJobs,ambiguousJobPatterns,configuredJobs,historyFallbackJobs,configurationConflicts,ignoredHistoricalVisits}};
 }

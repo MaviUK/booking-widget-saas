@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>Business dashboard · BookingKit</title><link rel="stylesheet" href="/assets/styles.css?v=current-rota-v4">
+  <title>Business dashboard · BookingKit</title><link rel="stylesheet" href="/assets/styles.css?v=local-towns-v5">
 </head>
 <body class="dash-body">
   <header class="nav wrap"><a class="brand" href="/"><span class="brand-mark">B</span> BookingKit <span class="brand-suffix">BETA</span></a><nav><a href="/">← Back to website</a><button class="button button-small button-outline" id="signout" hidden>Sign out</button></nav></header>
@@ -168,7 +168,7 @@
   <div id="backup-round-panel" class="mapping-block field-stack" hidden>
     <h3>Detect your cleaning areas and days</h3>
     <label>Match customers by<select id="form-backup-area-mode"><option value="postcode">Postcode sector</option><option value="town">Town</option></select><small>Town matching adds a town selector to your booking form. Both methods still collect a full postcode for customer identification.</small></label>
-    <p class="hint">Choose how many weeks your rota repeats, then select a recent native Squeegee .sqg backup. BookingKit reads it on this device; it does not upload the backup. Supports up to 65 MB compressed and 500 MB unpacked; large backups may work better on a computer. Current recurring job dates, cleaning intervals and assigned rounds are used first. When a job has no configured date, scheduled visits within the most recent configured rota cycle are used as a fallback (28 days for a four-week cycle). Older visits are ignored. Town matching uses structured locality fields or clearly separated towns in backup addresses. Check detected town names before approving. Approved patterns repeat going forward. Catch-up visits outside that pattern do not create extra round allocations. Your bin emptying date remains separate from the cleaning cycle. If a backup omits round references, BookingKit reads current job-to-round IDs from your connected Squeegee account and matches them locally. No backup records are sent to Squeegee or BookingKit.</p>
+    <p class="hint">Choose how many weeks your rota repeats, then select a recent native Squeegee .sqg backup. BookingKit reads it on this device; it does not upload the backup. Supports up to 65 MB compressed and 500 MB unpacked; large backups may work better on a computer. Current recurring job dates, cleaning intervals and assigned rounds are used first. When a job has no configured date, scheduled visits within the most recent configured rota cycle are used as a fallback (28 days for a four-week cycle). Older visits are ignored. Town matching uses the most specific clearly separated locality, rather than merging villages into a larger postal town. Check detected town names before approving. Approved patterns repeat going forward. Catch-up visits outside that pattern do not create extra round allocations. Your bin emptying date remains separate from the cleaning cycle. If a backup omits round references, BookingKit reads current job-to-round IDs from your connected Squeegee account and matches them locally. No backup records are sent to Squeegee or BookingKit.</p>
     <label>Choose Squeegee backup<input id="backup-round-file" type="file" accept=".sqg,application/octet-stream"></label>
     <div class="field-row"><button type="button" class="button button-primary" id="backup-round-analyze">Detect rounds</button><button type="button" class="button button-outline" id="backup-round-cancel" hidden>Cancel analysis</button></div>
     <progress id="backup-round-progress" max="100" value="0" hidden></progress>
@@ -177,7 +177,9 @@
       <h4>Review suggested rounds</h4><p id="backup-round-summary" class="hint"></p>
       <p class="hint">Week 1 is the Monday of the backup week. The fallback evidence window is shown above. A normal round pattern needs at least three distinct customers and 75% agreement, prioritising current recurring dates. Each area rule also needs three customers with aligned evidence and no competing group for the same area and slot. Review all suggestions, then approve and save in one step. Uncertain rounds and areas are held. The saved summary identifies the detector version and evidence period.</p>
       <details class="mapping-block"><summary>Detected normal round patterns and exceptions</summary><div id="backup-normal-rounds" class="field-stack"></div></details>
+      <p class="hint">Rules are grouped by week, weekday and round. A day can contain multiple towns or postcode sectors; each is approved separately.</p>
       <div id="backup-round-table" class="backup-round-table"></div>
+      <details id="backup-review-panel" class="mapping-block" hidden><summary>Other detected areas — review required</summary><p class="hint">These areas are visible for review but are not included in automatic booking rules.</p><div id="backup-review-areas" class="field-stack"></div></details>
       <button id="backup-round-apply" type="button" class="button button-outline">Approve and save rounds</button>
     </div>
     <input id="form-backup-rules" type="hidden" value="">
@@ -380,6 +382,6 @@
       </div>
     </section>
   </main>
-  <script type="module" src="/assets/dashboard.js?v=current-rota-v4"></script>
+  <script type="module" src="/assets/dashboard.js?v=local-towns-v5"></script>
 </body>
 </html>

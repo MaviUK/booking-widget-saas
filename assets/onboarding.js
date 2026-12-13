@@ -1,5 +1,5 @@
-import { normaliseSchedule } from './scheduling.js?v=current-rota-v4';
-import { backupFresh,BACKUP_DETECTOR_VERSION } from './backup-round-analysis.js?v=current-rota-v4';
+import { normaliseSchedule } from './scheduling.js?v=local-towns-v5';
+import { backupFresh,BACKUP_DETECTOR_VERSION } from './backup-round-analysis.js?v=local-towns-v5';
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const SETUP_STEPS=Object.freeze([
  {tab:'connection',title:'Connect Squeegee',description:'Save your API key and verify read access.'},

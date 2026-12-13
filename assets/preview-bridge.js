@@ -1,4 +1,4 @@
-import { SCHEDULE_REASONS } from './scheduling.js?v=current-rota-v4';
+import { SCHEDULE_REASONS } from './scheduling.js?v=local-towns-v5';
 // Keep the customer-form dry run separate from real public submissions.
 // No credentials are ever included in iframe messages.
 export const PREVIEW_REQUEST='bookingkit:preview-submit';
