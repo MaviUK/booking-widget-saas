@@ -1,4 +1,4 @@
-import { PREVIEW_REQUEST, PREVIEW_RESULT, isPreviewResultMessage, previewResultLines } from './preview-bridge.js?v=local-towns-v5';
+import { PREVIEW_REQUEST, PREVIEW_RESULT, isPreviewResultMessage, previewResultLines } from './preview-bridge.js?v=match-diagnostics-v1';
 import { readFrequency, frequencyLabel } from './frequency.js?v=flex-frequency-20261129';
 import { presentationSettings, selectionLevels, selectionOptions, shouldAutoSelect, shouldHideChoice, bookingSteps, DEFAULT_GROUP_LABEL, DEFAULT_SUBGROUP_LABEL, DEFAULT_FREQUENCY_LABEL } from './booking-layout.js?v=flex-designer-20261129';
 

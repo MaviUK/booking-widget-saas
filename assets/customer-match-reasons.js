@@ -1,0 +1,35 @@
+/** Fixed owner-facing explanations. No contact data, customer IDs, raw upstream errors or credentials. */
+export const CUSTOMER_MATCH_REASONS=Object.freeze({
+  "property_and_name": "One active customer matches the house number, postcode and name.",
+  "complete_scan_no_match": "The complete customer scan found no matching account.",
+  "multiple_customers_at_property": "More than one Squeegee customer uses this house number and postcode. Check for duplicate or former residents' accounts.",
+  "same_property_different_name": "The house number and postcode match a customer, but the customer name differs.",
+  "identity_conflict": "Another Squeegee record shares the email address or phone number.",
+  "possible_existing_identity": "The email address or phone number matches an existing customer, but the house number and postcode do not match.",
+  "incomplete_customer_record": "A potential matching customer has an incomplete or invalid customer reference.",
+  "unrecognised_customer_status": "The matching customer has a status that BookingKit could not recognise as active.",
+  "inactive_existing_customer": "The matching Squeegee customer is inactive. Review before reactivating.",
+  "customer_contact_mismatch": "The house number, postcode and name match, but the email address or phone number differs from the saved customer record.",
+  "invalid_property": "The house number and postcode could not be matched reliably.",
+  "scan_page_limit": "The complete customer list exceeds the current scan page limit. A partial scan cannot rule out duplicates.",
+  "scan_time_limit": "The customer scan reached its time limit before checking all pages.",
+  "squeegee_page_timeout": "A Squeegee customer page did not respond within the read timeout.",
+  "squeegee_temporarily_unavailable": "Squeegee could not be reached during the customer scan.",
+  "squeegee_rate_limited": "Squeegee is rate limiting customer lookup requests. Retry the read-only test later.",
+  "squeegee_unavailable": "Squeegee returned an error while reading customers.",
+  "unexpected_response": "Squeegee returned an unreadable customer response.",
+  "unexpected_page_shape": "Squeegee returned an unexpected customer page format.",
+  "missing_pagination_token": "Squeegee omitted the pagination identifier before the scan was complete.",
+  "pagination_token_changed": "The pagination identifier changed before the scan was complete.",
+  "unexpected_empty_page": "Squeegee returned an empty customer page while reporting more pages.",
+  "too_many_candidates": "Too many possible customer matches were found to classify safely.",
+  "malformed_customer_records": "One or more Squeegee customer records were unreadable.",
+  "customer_list_permission_missing": "The connected API key lacks permission to list Squeegee customers.",
+  "customer_key_rejected": "Squeegee rejected the connected API key.",
+  "customer_key_missing": "The connected API key is unavailable.",
+  "customer_record_changed": "The individual customer details no longer match the verified lookup.",
+  "existing_jobs_unverified": "The matching customer was found, but the existing job list could not be checked safely.",
+  "unknown_reason": "The exact lookup reason was unavailable. Keep the booking on hold."
+});
+export function safeCustomerMatchReason(value){return typeof value==='string'&&Object.hasOwn(CUSTOMER_MATCH_REASONS,value)?value:'unknown_reason';}
+export function customerMatchReasonLabel(value){return CUSTOMER_MATCH_REASONS[safeCustomerMatchReason(value)];}
