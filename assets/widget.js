@@ -3,6 +3,7 @@ import { readFrequency, frequencyLabel } from './frequency.js?v=flex-frequency-2
 import { presentationSettings, selectionLevels, selectionOptions, shouldAutoSelect, shouldHideChoice, bookingSteps, DEFAULT_GROUP_LABEL, DEFAULT_SUBGROUP_LABEL, DEFAULT_FREQUENCY_LABEL } from './booking-layout.js?v=flex-designer-20261129';
 
 import { MAX_BOOKING_LINES, MAX_BOOKING_QUANTITY, bookingQuantity, buildBookingCart, frequencySubtotals } from './booking-cart.js?v=empty-date-20261129';
+import { postcodeSector,townKey } from './backup-round-analysis.js?v=local-towns-v5';
 import { emptyDateBounds, validateNextEmptyDate, formatEmptyDate } from './booking-date.js?v=empty-date-20261129';
 
 const root = document.getElementById('booking-root');
@@ -199,7 +200,7 @@ function serviceCards(settings, formatPrice, rowId, quantityField, onChange) {
   box.append(quantityField);
   return { box, getServiceId: () => box.querySelector('input[type="radio"]:checked')?.value || '' };
 }
-function bookingBasket(settings, currency, onValidity) {
+function bookingBasket(settings, currency, onValidity, getArea, onEstimateUpdate) {
   const box = node('section', 'booking-basket');
   box.append(node('h2', '', 'Choose your services'),
     node('p', 'basket-note', 'Choose the next day each bin will be emptied. For different emptying dates, add separate bins. Your cleaning date is subject to confirmation.'));
@@ -212,9 +213,45 @@ function bookingBasket(settings, currency, onValidity) {
   const rows = [];
   let nextId = 0;
   let currentCart = null;
+  let estimateKey=null,estimateRows=new Map(),estimateState='idle',estimateController=null,estimateTimer=null;
+  const itemKey=item=>JSON.stringify([item.serviceId,item.nextEmptyDate]);
 
   function selections() {
     return rows.map(row => ({ serviceId: row.getServiceId(), quantity: row.quantity.value, nextEmptyDate: row.emptyDate.value }));
+  }
+  function estimateText(item){
+    if(!settings.cleaningEstimates||!item.nextEmptyDate)return '';
+    const result=estimateRows.get(itemKey(item));
+    if(result?.date)return 'Estimated first clean: '+formatEmptyDate(result.date)+(result.matchedEmptyDate?' (after collection '+formatEmptyDate(result.matchedEmptyDate)+')':'');
+    if(result)return 'Cleaning date needs confirmation by the business.';
+    if(estimateState==='waiting')return 'Calculating first cleaning date…';
+    if(estimateState==='failed')return 'Cleaning date estimate unavailable — business will confirm.';
+    return 'Enter your town or postcode to calculate the first clean.';
+  }
+  function updateEstimates(cart){
+    if(!settings.cleaningEstimates)return;
+    const area=getArea(),items=(cart?.items||[]).filter(item=>item.nextEmptyDate).map(({serviceId,nextEmptyDate})=>({serviceId,nextEmptyDate}));
+    const key=items.length&&area?JSON.stringify({widgetId:id,...area,items}):null;
+    if(key===estimateKey)return;
+    estimateKey=key;estimateRows=new Map();clearTimeout(estimateTimer);estimateController?.abort();estimateController=null;
+    estimateState=key?'waiting':'idle';
+    if(!key)return;
+    // Only area, service IDs and dates are sent. No name, full address,
+    // contact information or full postcode is needed for the estimate.
+    estimateTimer=setTimeout(async()=>{
+      const controller=new AbortController();estimateController=controller;
+      try{
+        const r=await fetch('/api/cleaning-estimates',{method:'POST',headers:{'Content-Type':'application/json'},body:key,signal:controller.signal,cache:'no-store'});
+        const result=await r.json();
+        if(!r.ok||result.estimatedOnly!==true||!Array.isArray(result.items))throw Error('Invalid estimate');
+        if(estimateKey!==key||controller.signal.aborted)return;
+        estimateRows=new Map(result.items.map(i=>[itemKey(i),i]));estimateState='complete';
+      }catch{
+        if(estimateKey!==key||controller.signal.aborted)return;
+        estimateState='failed';
+      }
+      refresh();onEstimateUpdate?.();
+    },350);
   }
   function refresh() {
     const bounds = emptyDateBounds();
@@ -241,6 +278,7 @@ function bookingBasket(settings, currency, onValidity) {
     if (!displayCart && completeRows.length) {
       try { displayCart = buildBookingCart(settings.services, completeRows, { today: bounds.min, allowMissingDates: true }); } catch {}
     }
+    updateEstimates(displayCart);
     summary.replaceChildren(node('h3', '', 'Pricing summary'));
     if (displayCart) {
       for (const item of displayCart.items) {
@@ -253,6 +291,7 @@ function bookingBasket(settings, currency, onValidity) {
           node('small', 'basket-empty-date', item.nextEmptyDate
             ? 'Next emptied: ' + formatEmptyDate(item.nextEmptyDate)
             : 'Next emptying date not selected'));
+        const estimate=estimateText(item);if(estimate)name.append(node('small','basket-clean-date',estimate));
         if (settings.bookingLayout === 'grouped' && settings.groupedSubcategory === true) {
           const service = settings.services.find(entry => entry.id === item.serviceId);
           if (service?.subgroup) name.append(node('small', '', [service.group, service.subgroup].filter(Boolean).join(' · ')));
@@ -282,6 +321,7 @@ function bookingBasket(settings, currency, onValidity) {
       (currentCart !== null && currentCart.totalQuantity >= MAX_BOOKING_QUANTITY);
     rows.forEach((row, index) => {
       row.title.textContent = 'Bin ' + (index + 1);
+      const estimate=estimateText({serviceId:row.getServiceId(),nextEmptyDate:row.emptyDate.value});row.estimate.textContent=estimate;row.estimate.hidden=!estimate;
       row.remove.hidden = rows.length === 1;
       row.remove.setAttribute('aria-label', 'Remove bin ' + (index + 1));
     });
@@ -322,7 +362,8 @@ function bookingBasket(settings, currency, onValidity) {
     const dateField = selectField('Next bin emptying date *', emptyDate);
     dateField.classList.add('bin-empty-date');
     dateField.append(node('small', 'basket-note', 'Select the next collection date for all bins on this row.'));
-    const row = { card, title, remove, quantity, emptyDate, getServiceId: chooser.getServiceId };
+    const estimate=node('small','basket-clean-date');estimate.setAttribute('aria-live','polite');estimate.hidden=true;dateField.append(estimate);
+    const row = { card, title, remove, quantity, emptyDate, estimate, getServiceId: chooser.getServiceId };
     remove.addEventListener('click', () => {
       if (rows.length <= 1) return;
       rows.splice(rows.indexOf(row), 1);
@@ -389,7 +430,11 @@ function render(data) {
   function updateSubmit(valid) {
     submit.disabled = (!previewOnly&&!data.available) || submitting || !valid || (termsCheckbox!==null&&!termsCheckbox.checked);
   }
-  const basket = bookingBasket(settings, currency, updateSubmit);
+  const getArea=()=>{
+    if(Array.isArray(settings.townOptions)){const town=townKey(form.querySelector('[name="town"]')?.value);return town?{town}:null;}
+    const sector=postcodeSector(form.querySelector('[name="postcode"]')?.value);return sector?{sector}:null;
+  };
+  const basket = bookingBasket({...settings,cleaningEstimates:settings.cleaningEstimates&&(previewOnly||data.available)}, currency, updateSubmit,getArea,()=>{if(wizard&&steps[stepIndex]==='review'&&form.isConnected)refreshReview();});
   const details = node('div', 'details');
   details.append(
     field('customerName', 'Full name *', 'text', true, true),
@@ -417,6 +462,8 @@ function render(data) {
   }
   details.addEventListener('input',syncContactValidity);
   details.addEventListener('change',syncContactValidity);
+  details.addEventListener('input',event=>{if(['town','postcode'].includes(event.target.name))basket.refresh();});
+  details.addEventListener('change',event=>{if(['town','postcode'].includes(event.target.name))basket.refresh();});
   syncContactValidity();
   const detailsSection=node('section','contact-section');
   const detailsHeading=node('h2','section-title','Your details');
@@ -574,6 +621,7 @@ function render(data) {
   wrap.append(form);
   wrap.append(node('div', 'powered', 'Powered by BookingKit'));
   root.append(wrap);
+  basket.refresh();
   if(previewOnly)status('Owner preview — submit a read-only test. No real bookings, messages or charges.');
   else if (!data.available) status('Online bookings are not currently available. Please contact the business directly.');
   postHeight();
