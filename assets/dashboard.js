@@ -1,6 +1,6 @@
-import {setupProgress,setupKey,previewKey,previewOutcome,SETUP_STEPS} from './onboarding.js?v=round-cycle-v2';
+import {setupProgress,setupKey,previewKey,previewOutcome,SETUP_STEPS} from './onboarding.js?v=round-cycle-v3';
 import { setupEmailPanel } from './email-panel.js?v=emails-live-20261213';
-import { normaliseSchedule, WEEKDAYS, SCHEDULE_REASONS } from './scheduling.js?v=round-cycle-v2';
+import { normaliseSchedule, WEEKDAYS, SCHEDULE_REASONS } from './scheduling.js?v=round-cycle-v3';
 import { PREVIEW_REQUEST, PREVIEW_RESULT, isPreviewFrameMessage } from './preview-bridge.js?v=backup-rounds-20261213';
 import { parseAuthRedirect, passwordValidationError, recoveryEndpoint } from './auth-recovery.js';
 import { eligibleSqueegeeJobChoices } from './test-job-choices.js?v=full-catalog-20261129';
@@ -1774,7 +1774,7 @@ function paintApprovedBackup(){
  const raw=el('form-backup-rules').value;el('backup-round-saved').hidden=!raw;
  if(!raw){el('backup-round-saved-table').replaceChildren();return;}
  const p=JSON.parse(raw);
- el('backup-round-saved-summary').textContent=p.rules.length+' rules · backup '+p.asOf+' · week 1 starts '+p.anchorMonday+' · '+p.cycleWeeks+'-week cycle'+(p.detectorVersion===2?'':' · Older detector — reanalyse your backup before using these rules.');
+ el('backup-round-saved-summary').textContent=p.rules.length+' rules · backup '+p.asOf+' · week 1 starts '+p.anchorMonday+' · '+p.cycleWeeks+'-week cycle'+(p.detectorVersion===3?'':' · Older detector — reanalyse your backup before using these rules.');
  renderBackupTable(el('backup-round-saved-table'),p.rules);
 }
 el('backup-round-cancel').addEventListener('click',resetBackupAnalysis);
@@ -1793,7 +1793,7 @@ el('backup-round-analyze').addEventListener('click',async()=>{
   const result=await admin('POST',{action:'list_squeegee_job_groups',businessId:b.id});
   if(!current()){if(run===backupRun)finish();return;}
   if(!result.jobGroups?.length)throw Error('No current Squeegee rounds found.');
-  const worker=new Worker('/assets/backup-round-worker.js?v=round-cycle-v2',{type:'module'});backupWorker=worker;
+  const worker=new Worker('/assets/backup-round-worker.js?v=round-cycle-v3',{type:'module'});backupWorker=worker;
   let liveLookupStarted=false;
   worker.onmessage=async e=>{
    if(!current()){worker.terminate();if(run===backupRun)finish();return;}
@@ -1824,7 +1824,7 @@ el('backup-round-analyze').addEventListener('click',async()=>{
    if(m.type==='complete'){
     finish();backupProposal=m.result;const s=backupProposal.summary;
     status.textContent=backupProposal.rules.length?'Backup analysed locally. Review the detected rounds.':'No unambiguous postcode-sector rounds detected. Check the backup and cycle, or configure rounds manually.';
-    el('backup-round-summary').textContent='Backup '+backupProposal.asOf+' · week 1 starts '+backupProposal.anchorMonday+' · '+s.activeCustomers+' active customers · '+s.matchedJobs+' jobs with recent schedule evidence · '+backupProposal.rules.length+' suggested rules · '+s.normalRounds+' normal round patterns · '+s.uncertainRounds+' rounds need review · '+s.uncertainAreaSlots+' area/day slots with uncertain rounds · '+s.ignoredExceptionVisits+' off-cycle visits ignored · '+s.outsideCycleJobs+' jobs without recent normal-cycle evidence · '+s.ambiguous+' conflicting area/day slots · '+s.lowEvidence+' slots with too little evidence · '+s.missingPostcodes+' customers without a recognized postcode · '+s.unknownGroups+' jobs with unavailable groups. '+s.activeJobs+' active job records · '+s.weeklyJobs+' compatible weekly jobs · '+s.eligibleJobs+' eligible job IDs · '+s.recentOccurrences+' recent dated occurrences · '+s.missingGroupJobs+' missing backup round IDs · '+s.liveResolved+' matched via current Squeegee · '+s.unresolvedGroups+' still without round IDs · '+s.invalidIdentityJobs+' invalid job identities · '+s.noDates+' jobs without matching visit dates'+(s.liveLookup==='unavailable'?' · current Squeegee lookup incomplete; missing rounds held for review':s.liveLookup==='complete'?' · '+s.liveAssignmentCount+' current round assignments returned from '+s.liveCustomersWithJobs+' customers with jobs':'')+'.';
+    el('backup-round-summary').textContent='Evidence: '+backupProposal.windowStart+' to '+backupProposal.asOf+' · '+backupProposal.cycleWeeks+'-week window · '+s.olderOccurrences+' older visits ignored · week 1 starts '+backupProposal.anchorMonday+' · '+s.activeCustomers+' active customers · '+s.matchedJobs+' jobs with recent schedule evidence · '+backupProposal.rules.length+' suggested rules · '+s.normalRounds+' normal round patterns · '+s.uncertainRounds+' rounds need review · '+s.uncertainAreaSlots+' area/day slots with uncertain rounds · '+s.ignoredExceptionVisits+' off-cycle visits ignored · '+s.outsideCycleJobs+' jobs without recent normal-cycle evidence · '+s.ambiguous+' conflicting area/day slots · '+s.lowEvidence+' slots with too little evidence · '+s.missingPostcodes+' customers without a recognized postcode · '+s.unknownGroups+' jobs with unavailable groups. '+s.activeJobs+' active job records · '+s.weeklyJobs+' compatible weekly jobs · '+s.eligibleJobs+' eligible job IDs · '+s.recentOccurrences+' recent dated occurrences · '+s.missingGroupJobs+' missing backup round IDs · '+s.liveResolved+' matched via current Squeegee · '+s.unresolvedGroups+' still without round IDs · '+s.invalidIdentityJobs+' invalid job identities · '+s.noDates+' jobs without matching visit dates'+(s.liveLookup==='unavailable'?' · current Squeegee lookup incomplete; missing rounds held for review':s.liveLookup==='complete'?' · '+s.liveAssignmentCount+' current round assignments returned from '+s.liveCustomersWithJobs+' customers with jobs':'')+'.';
     el('backup-round-proposal').hidden=false;
     el('backup-round-apply').disabled=!backupProposal.rules.length;
     renderNormalRoundPatterns(backupProposal.roundPatterns||[]);

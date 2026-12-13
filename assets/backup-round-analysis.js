@@ -2,7 +2,7 @@
 // backup. All customer/job identities exist only in the isolated local worker.
 import {ukBookingToday} from './booking-date.js';
 export const MAX_BACKUP_RULES=300,MAX_BACKUP_AGE_DAYS=28,MIN_EVIDENCE=3;
-export const BACKUP_DETECTOR_VERSION=2,MIN_ROUND_SHARE=0.75;
+export const BACKUP_DETECTOR_VERSION=3,MIN_ROUND_SHARE=0.75;
 const DAY=86400000,UUID=/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const id=v=>typeof v==='string'&&UUID.test(v)?v.toLowerCase():null;
 export function validDate(v){return typeof v==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v)&&Number.isFinite(Date.parse(v+'T12:00:00Z'))&&new Date(v+'T12:00:00Z').toISOString().slice(0,10)===v;}
@@ -34,7 +34,7 @@ function sectorFor(row){
 export function makeRoundState(asOf,cycleWeeks,today=ukBookingToday()){
  if(!backupFresh(asOf,today))throw Error('Choose a Squeegee backup from the past 28 days.');
  if(!Number.isInteger(cycleWeeks)||cycleWeeks<1||cycleWeeks>8)throw Error('Choose a valid rota cycle.');
- return {asOf,cycleWeeks,anchorMonday:mondayOf(asOf),customers:new Set(),jobs:new Map(),occurrences:new Map(),conflictingJobs:new Set(),records:0,activeCustomers:0,missingPostcodes:0,unsupportedJobs:0,activeJobs:0,weeklyJobs:0,missingGroupJobs:0,invalidIdentityJobs:0,missingSectorJobs:0,recentOccurrences:0,occurrenceIdentityRejected:0,liveResolved:0,liveConflicts:0};
+ return {asOf,cycleWeeks,anchorMonday:mondayOf(asOf),windowStart:iso(ms(asOf)-(cycleWeeks*7-1)*DAY),olderOccurrences:0,customers:new Set(),jobs:new Map(),occurrences:new Map(),conflictingJobs:new Set(),records:0,activeCustomers:0,missingPostcodes:0,unsupportedJobs:0,activeJobs:0,weeklyJobs:0,missingGroupJobs:0,invalidIdentityJobs:0,missingSectorJobs:0,recentOccurrences:0,occurrenceIdentityRejected:0,liveResolved:0,liveConflicts:0};
 }
 export function acceptRoundRecord(s,row){
  if(!row||typeof row!=='object')throw Error('Invalid backup record.');
@@ -72,12 +72,15 @@ export function acceptRoundRecord(s,row){
  const job=jobIds.length&&jobIds.every(v=>v&&v===jobIds[0])?jobIds[0]:null,customer=id(row.customerId);
  const date=typeof row.isoDueDate==='string'?row.isoDueDate.slice(0,10):'';
  // Use scheduled due date rather than completion date (which may be shifted).
- if(!job||!customer||!validDate(date)||date>s.asOf||ms(s.asOf)-ms(date)>84*DAY)return;
+ if(!job||!customer||!validDate(date)||date>s.asOf)return;
+ // Exactly one configured rota cycle, including the backup date. Older
+ // dates never vote for the current rota, even when they agree with it.
+ if(date<s.windowStart){s.olderOccurrences++;return;}
  // Older backups use a standalone occurrence UUID.
  if(typeof row._id!=='string'||(!id(row._id)&&row._id.toLowerCase()!==job+date)){s.occurrenceIdentityRejected++;return;}
  s.recentOccurrences++;
  const previous=s.occurrences.get(job)||new Map();
- // Bound memory: only 12 weeks of dated evidence, not all historic visits.
+ // Bound memory: only one rota cycle of dated evidence.
  if(previous.has(date)&&previous.get(date)!==customer){s.conflictingJobs.add(job);return;}
  previous.set(date,customer);s.occurrences.set(job,previous);
 }
@@ -130,7 +133,7 @@ export function finishRoundAnalysis(s,groups){
   if(!known.has(j.group)){unknownGroups++;continue;}
   const dates=[...(s.occurrences.get(job)||new Map())].filter(([,customer])=>customer===j.customer).map(([date])=>date).sort();
   if(!dates.length){noDates++;unreliableJobs++;continue;}
-  const recentEnough=date=>ms(s.asOf)-ms(date)<=(j.interval*7+7)*DAY;
+  const recentEnough=date=>date>=s.windowStart&&date<=s.asOf&&ms(s.asOf)-ms(date)<=(j.interval*7+7)*DAY;
   if(!recentEnough(dates.at(-1))){unreliableJobs++;continue;}
   const patterns=new Map();
   for(const date of dates){
@@ -139,8 +142,8 @@ export function finishRoundAnalysis(s,groups){
    patterns.get(p.key).dates.push(date);
   }
   const ranked=[...patterns.values()].sort((a,b)=>b.dates.length-a.dates.length||a.key.localeCompare(b.key));
-  // A latest catch-up visit must not outweigh a recurring historical phase.
-  // A tied or stale majority cannot vote for the normal schedule.
+  // Use only votes within the selected cycle. Tied job phases abstain;
+  // a single visit can vote but never establishes a group on its own.
   const first=ranked[0],preferred=first.dates.length>dates.length/2&&recentEnough(first.dates.at(-1))?first.key:null;
   if(!preferred)ambiguousJobPatterns++;
   if(!roundEvidence.has(j.group))roundEvidence.set(j.group,{jobs:[],customers:new Set(),votes:new Map(),patterns:new Map()});
@@ -208,5 +211,5 @@ export function finishRoundAnalysis(s,groups){
  rules.sort((a,b)=>a.sector.localeCompare(b.sector)||a.week-b.week||a.day-b.day||a.groupId.localeCompare(b.groupId));
  roundPatterns.sort((a,b)=>a.label.localeCompare(b.label,undefined,{numeric:true})||a.groupId.localeCompare(b.groupId));
  if(rules.length>MAX_BACKUP_RULES)throw Error('More than 300 reliable area/day rules were found. This version needs a smaller coverage configuration.');
- return {detectorVersion:BACKUP_DETECTOR_VERSION,asOf:s.asOf,cycleWeeks:s.cycleWeeks,anchorMonday:s.anchorMonday,rules,roundPatterns,summary:{activeCustomers:s.activeCustomers,missingPostcodes:s.missingPostcodes,eligibleJobs:s.jobs.size,matchedJobs,unknownGroups,unreliableJobs,unsupportedJobs:s.unsupportedJobs,activeJobs:s.activeJobs,weeklyJobs:s.weeklyJobs,missingGroupJobs:s.missingGroupJobs,invalidIdentityJobs:s.invalidIdentityJobs,missingSectorJobs:s.missingSectorJobs,recentOccurrences:s.recentOccurrences,occurrenceIdentityRejected:s.occurrenceIdentityRejected,liveResolved:s.liveResolved,liveConflicts:s.liveConflicts,unresolvedGroups,noDates,ambiguous,lowEvidence,normalRounds:roundPatterns.length-uncertainRounds,uncertainRounds,uncertainAreaSlots:uncertainCells.size,ignoredExceptionVisits,outsideCycleJobs,ambiguousJobPatterns}};
+ return {detectorVersion:BACKUP_DETECTOR_VERSION,asOf:s.asOf,windowStart:s.windowStart,cycleWeeks:s.cycleWeeks,anchorMonday:s.anchorMonday,rules,roundPatterns,summary:{activeCustomers:s.activeCustomers,missingPostcodes:s.missingPostcodes,eligibleJobs:s.jobs.size,matchedJobs,unknownGroups,unreliableJobs,unsupportedJobs:s.unsupportedJobs,activeJobs:s.activeJobs,weeklyJobs:s.weeklyJobs,missingGroupJobs:s.missingGroupJobs,invalidIdentityJobs:s.invalidIdentityJobs,missingSectorJobs:s.missingSectorJobs,recentOccurrences:s.recentOccurrences,olderOccurrences:s.olderOccurrences,occurrenceIdentityRejected:s.occurrenceIdentityRejected,liveResolved:s.liveResolved,liveConflicts:s.liveConflicts,unresolvedGroups,noDates,ambiguous,lowEvidence,normalRounds:roundPatterns.length-uncertainRounds,uncertainRounds,uncertainAreaSlots:uncertainCells.size,ignoredExceptionVisits,outsideCycleJobs,ambiguousJobPatterns}};
 }
