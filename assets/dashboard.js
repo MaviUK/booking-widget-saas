@@ -1,8 +1,8 @@
 import {setupProgress,setupKey,previewKey,previewOutcome,SETUP_STEPS} from './onboarding.js?v=local-towns-v5';
 import { setupEmailPanel } from './email-panel.js?v=emails-live-20261213';
 import { normaliseSchedule, WEEKDAYS, SCHEDULE_REASONS, assertCurrentBackupSchedule, validateBackupProposal, backupSaveMatches } from './scheduling.js?v=next-clean-v1';
-import { PREVIEW_REQUEST, PREVIEW_RESULT, isPreviewFrameMessage } from './preview-bridge.js?v=match-diagnostics-v1';
-import {customerMatchReasonLabel} from './customer-match-reasons.js?v=match-diagnostics-v1';
+import { PREVIEW_REQUEST, PREVIEW_RESULT, isPreviewFrameMessage } from './preview-bridge.js?v=property-match-v2';
+import {customerMatchReasonLabel} from './customer-match-reasons.js?v=property-match-v2';
 import { BACKUP_DETECTOR_VERSION,backupEvidenceWindowStart,townLabel,areaRuleKey } from './backup-round-analysis.js?v=local-towns-v5';
 import { parseAuthRedirect, passwordValidationError, recoveryEndpoint } from './auth-recovery.js';
 import { eligibleSqueegeeJobChoices } from './test-job-choices.js?v=full-catalog-20261129';
@@ -955,14 +955,14 @@ el('disconnect-key').addEventListener('click', async () => {
 });
 
 const matchDescriptions = {
-  matched: 'Existing active customer identified by property and name. No changes were made.',
+  matched: 'Existing active customer identified by property and name, email or phone. No changes were made.',
   reactivation_required: 'An existing customer appears inactive. Reactivation must be reviewed manually.',
   not_found: 'No matching customer was found in the complete scan. A new customer may be needed, but no record was created.',
   needs_review: 'A safe automatic match could not be established. Review the customer manually before creating a booking.'
 };
 const matchReasons = {
   multiple_customers_at_property: 'More than one account uses this property.',
-  same_property_different_name: 'The property exists under another customer name.',
+  same_property_different_name: 'The property exists, but none of the supplied name, email or phone confirms the account.',
   identity_conflict: 'Contact details may be associated with another record.',
   possible_existing_identity: 'The email or phone may belong to an existing customer.',
   incomplete_customer_record: 'A potential match has incomplete details.',
@@ -983,6 +983,8 @@ const matchReasons = {
   malformed_customer_records: 'One or more Squeegee customer records were unreadable.',
   invalid_property: 'The house number and postcode could not be matched reliably.',
   property_and_name: 'Exactly one active customer matched the property and name.',
+  property_and_email: 'Exactly one active customer matched the property and email address.',
+  property_and_phone: 'Exactly one active customer matched the property and phone number.',
   inactive_existing_customer: 'An existing matching account is inactive.',
   complete_scan_no_match: 'The complete customer scan found no matching account.',
   unknown_reason: 'The exact reason is unavailable; keep the booking on hold.'
@@ -1004,6 +1006,7 @@ const dryRunJobReasons = {
   customer_id_mismatch: 'Squeegee returned a different customer record.',
   customer_address_changed: 'The individual customer address no longer matches the lookup.',
   customer_status_changed: 'The customer is not currently active.',
+  customer_identity_changed: 'The individual customer no longer matches the submitted identity details.',
   jobs_not_included: 'Squeegee did not include a readable job list.',
   job_list_too_large: 'Too many jobs to inspect safely.',
   unreadable_job_services: 'The existing job services are incomplete or unreadable.',
