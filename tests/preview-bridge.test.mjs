@@ -48,3 +48,12 @@ test('customer-form preview clearly labels the proposed date and round',()=>{
  const held=previewResultLines({...r,jobs:[{...r.jobs[0],proposedCleaningDate:null,scheduleReason:'unavailable_cleaning_date'}]}).join(' ');
  assert.match(held,/Cleaning date is blocked/);
 });
+
+test('owner form preview shows the actual safe match reason and pages checked without losing the proposed clean',()=>{
+ const r={simulationOnly:true,approvedToWrite:false,match:'needs_review',matchReason:'customer_contact_mismatch',pagesScanned:17,jobs:[{ordinal:1,name:'Black',pricePence:500,frequencyType:'weeks',frequencyInterval:4,nextEmptyDate:'2026-12-15',proposedCleaningDate:'2026-12-15',proposedRound:'02',scheduleReason:'proposed_schedule_only'}],totalPricePence:500};
+ const lines=previewResultLines(r).join(' ');
+ assert.match(lines,/email address or phone number differs/);assert.match(lines,/Customer pages checked: 17/);assert.match(lines,/proposed clean 2026-12-15/);
+ assert.match(previewResultLines({...r,matchReason:'scan_time_limit'}).join(' '),/time limit/);
+ assert.match(previewResultLines({...r,matchReason:'raw private data'}).join(' '),/exact lookup reason was unavailable/);
+ assert.doesNotMatch(previewResultLines({...r,matchReason:'raw private data'}).join(' '),/raw private data/);
+});

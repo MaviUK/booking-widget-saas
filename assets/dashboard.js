@@ -1,7 +1,8 @@
 import {setupProgress,setupKey,previewKey,previewOutcome,SETUP_STEPS} from './onboarding.js?v=local-towns-v5';
 import { setupEmailPanel } from './email-panel.js?v=emails-live-20261213';
 import { normaliseSchedule, WEEKDAYS, SCHEDULE_REASONS, assertCurrentBackupSchedule, validateBackupProposal, backupSaveMatches } from './scheduling.js?v=next-clean-v1';
-import { PREVIEW_REQUEST, PREVIEW_RESULT, isPreviewFrameMessage } from './preview-bridge.js?v=local-towns-v5';
+import { PREVIEW_REQUEST, PREVIEW_RESULT, isPreviewFrameMessage } from './preview-bridge.js?v=match-diagnostics-v1';
+import {customerMatchReasonLabel} from './customer-match-reasons.js?v=match-diagnostics-v1';
 import { BACKUP_DETECTOR_VERSION,backupEvidenceWindowStart,townLabel,areaRuleKey } from './backup-round-analysis.js?v=local-towns-v5';
 import { parseAuthRedirect, passwordValidationError, recoveryEndpoint } from './auth-recovery.js';
 import { eligibleSqueegeeJobChoices } from './test-job-choices.js?v=full-catalog-20261129';
@@ -970,6 +971,7 @@ const matchReasons = {
   scan_page_limit: 'Customer pagination was incomplete.',
   scan_time_limit: 'Customer pagination exceeded the time limit.',
   squeegee_temporarily_unavailable: 'Squeegee could not be reached throughout the scan.',
+  squeegee_page_timeout: 'A Squeegee customer page exceeded its read timeout.',
   squeegee_rate_limited: 'Squeegee is rate limiting the scan.',
   squeegee_unavailable: 'Squeegee reported an upstream error.',
   unexpected_response: 'Squeegee returned an unexpected response.',
@@ -1486,7 +1488,7 @@ el('production-preview').addEventListener('click',async()=>{
     const booking={customerName:el('match-name').value,addressLine:el('match-address').value,postcode:el('match-postcode').value,email:el('match-email').value,phone:el('match-phone').value,items:[...el('production-lines').children].map(r=>({serviceId:r.querySelector('.production-service').value,quantity:Number(r.querySelector('.production-quantity').value),nextEmptyDate:r.querySelector('.production-date').value}))};
     const result=await productionRequest('preview',{booking},businessId);if(selectedId!==businessId)return;
     const lines=result.jobs.map(j=>'Bin '+j.ordinal+': '+j.name+' — £'+(j.pricePence/100).toFixed(2)+' — '+j.frequencyType+(j.frequencyInterval?' / '+j.frequencyInterval:'')+' — emptying '+j.nextEmptyDate+' — '+(j.firstCleaningDate?'first clean '+j.firstCleaningDate:j.proposedCleaningDate?'proposed clean '+j.proposedCleaningDate+' / round '+j.proposedRound+(j.scheduleReason!=='proposed_schedule_only'?' — '+(SCHEDULE_REASONS[j.scheduleReason]||'Review required'):''):SCHEDULE_REASONS[j.scheduleReason]||'first clean not verified'));
-    productionOutput('production-result',['READ ONLY — no customer or job created','Customer: '+result.match,(result.existingOverlap===true?'Existing same-service job requires review':''),...lines,'Total: £'+((result.totalPricePence||0)/100).toFixed(2),'Booking not approved for production.'].filter(Boolean).join('\n'));
+    productionOutput('production-result',['READ ONLY — no customer or job created','Customer: '+result.match,(result.matchReason?'Reason: '+customerMatchReasonLabel(result.matchReason):''),(Number.isInteger(result.pagesScanned)?'Customer pages checked: '+result.pagesScanned:''),(result.existingOverlap===true?'Existing same-service job requires review':''),...lines,'Total: £'+((result.totalPricePence||0)/100).toFixed(2),'Booking not approved for production.'].filter(Boolean).join('\n'));
   }catch(e){if(selectedId===businessId)productionOutput('production-result',e.message,true);}
   finally{if(selectedId===businessId)button.disabled=false;}
 });

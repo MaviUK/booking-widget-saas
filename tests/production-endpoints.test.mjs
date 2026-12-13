@@ -37,12 +37,12 @@ test('production matching reads all customer pages and uses private identity cal
   assert.equal(options.method,'GET');
   return success({customers:[customer],hasMore:false,page:1});
  }});
- assert.deepEqual(await adapter.match(lookup),{status:'matched',customerId});
+ assert.deepEqual(await adapter.match(lookup),{status:'matched',customerId,reason:'property_and_name',pagesScanned:1});
  assert.equal(calls.length,1);
 });
 test('production matching does not accept conflicting customer details',async()=>{
  const adapter=productionSqueegee('fake',{request:async()=>success({customers:[{...customer,email:'other@example.invalid'}],hasMore:false,page:1})});
- assert.equal((await adapter.match(lookup)).status,'needs_review');
+ assert.deepEqual(await adapter.match(lookup),{status:'needs_review',reason:'customer_contact_mismatch',pagesScanned:1});
 });
 test('production adapter does not equate successful job POST with verified scheduling',async()=>{
  const calls=[];
@@ -66,4 +66,26 @@ test('only tested contract permits acknowledgement of requested scheduling',asyn
  assert.deepEqual(await api.verifyJob(customerId,job,[],{success:true}),{jobId,scheduleVerified:false,scheduleAccepted:true});
  assert.deepEqual(await api.verifyJob(customerId,{...job,scheduleBasis:null},[],{success:true}),{jobId,scheduleVerified:false});
  assert.deepEqual(await api.verifyJob(customerId,job,[],{}),{jobId,scheduleVerified:false});
+});
+
+test('production matching preserves safe duplicate, moved-customer and inactive diagnostics',async()=>{
+ for(const [customers,expected,reason] of [
+  [[customer,{...customer,_id:serviceId}],'needs_review','multiple_customers_at_property'],
+  [[{...customer,address:{addressDescription:'40 Example Road BT20 1AB'}}],'needs_review','possible_existing_identity'],
+  [[{...customer,status:'inactive'}],'reactivation_required','inactive_existing_customer'],
+  [[{...customer,_id:'invalid'}],'needs_review','incomplete_customer_record'],
+  [[], 'not_found','complete_scan_no_match']
+ ]){
+  const api=productionSqueegee('fake',{request:async(_,opts)=>{assert.equal(opts.method,'GET');return success({customers,hasMore:false,page:1});}});
+  const result=await api.match(lookup);
+  assert.deepEqual(result,{status:expected,reason,pagesScanned:1});
+  assert.ok(!JSON.stringify(result).includes(customer.email));
+ }
+});
+test('production customer-list permission and upstream failure stay held with specific safe reasons',async()=>{
+ for(const [status,reason] of [[403,'customer_list_permission_missing'],[401,'customer_key_rejected'],[429,'squeegee_rate_limited'],[503,'squeegee_unavailable']]){
+  const api=productionSqueegee('fake',{request:async()=>({ok:false,status})});
+  const result=await api.match(lookup);
+  assert.equal(result.status,'needs_review');assert.equal(result.reason,reason);
+ }
 });

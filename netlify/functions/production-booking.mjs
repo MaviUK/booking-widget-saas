@@ -4,6 +4,7 @@ import { productionContext,publicControlStatus } from '../../lib/production-runt
 import { planProductionBooking, UUID } from '../../lib/production-engine.mjs';
 import { getSqueegeeServices, getSqueegeeJobGroups } from '../../lib/squeegee.mjs';
 import { productionSqueegee } from '../../lib/production-squeegee.mjs';
+import {safeCustomerMatchReason} from '../../assets/customer-match-reasons.js';
 
 export default async req=>{
   try{
@@ -52,15 +53,20 @@ export default async req=>{
       // No external record, booking reservation, or customer ID is returned.
       const api=productionSqueegee(key);
       const match=await api.match(plan.identity.lookup);
-      let existingOverlap=null;
+      let existingOverlap=null,matchStatus=match.status,matchReason=safeCustomerMatchReason(match.reason),reason;
       if(match.status==='matched'){
         try{
           const current=await api.getCustomer(match.customerId);
-          if(!api.matchesCustomer(current,plan.identity.lookup))throw new Error('customer changed');
-          existingOverlap=api.baseline(current).some(j=>j.services.some(s=>plan.jobs.some(p=>p.serviceId===s)));
-        }catch{return response({simulationOnly:true,approvedToWrite:false,match:'needs_review',reason:'existing_jobs_unverified',jobs:[],controls:publicControlStatus(context)});}
+          if(!api.matchesCustomer(current,plan.identity.lookup)){
+            matchStatus='needs_review';matchReason=reason='customer_record_changed';
+          }else existingOverlap=api.baseline(current).some(j=>j.services.some(s=>plan.jobs.some(p=>p.serviceId===s)));
+        }catch{matchStatus='needs_review';matchReason=reason='existing_jobs_unverified';}
       }
-      return response({simulationOnly:true,approvedToWrite:false,match:match.status,existingOverlap,
+      // Preserve the schedule calculation even when identity/jobs require
+      // review. These are separate checks and neither permits external writes.
+      return response({simulationOnly:true,approvedToWrite:false,match:matchStatus,matchReason,
+        ...(Number.isInteger(match.pagesScanned)&&match.pagesScanned>=0&&match.pagesScanned<=45?{pagesScanned:match.pagesScanned}:{}),
+        ...(reason?{reason}:{}),existingOverlap,
         jobs:plan.jobs.map(({serviceId,websiteServiceId,jobGroup,...j})=>j),totalPricePence:plan.booking.totalPricePence,controls:publicControlStatus(context)});
     }
     return response({error:'Invalid action.'},400);
