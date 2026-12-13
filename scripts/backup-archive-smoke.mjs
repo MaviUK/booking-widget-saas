@@ -59,7 +59,7 @@ const townBytes=zip.FS.readFile('/current-town.sqg');
 result=undefined;error=undefined;requestedLive=false;
 await self.onmessage({data:{file:{name:'current-town.sqg',size:townBytes.byteLength,arrayBuffer:async()=>townBytes.buffer.slice(townBytes.byteOffset,townBytes.byteOffset+townBytes.byteLength)},cycleWeeks:4,areaMode:'town',groups:[{id:id(1),description:'Round 1'}]}});
 assert.equal(error,undefined);assert.equal(requestedLive,false);
-assert.equal(result.detectorVersion,4);assert.equal(result.areaMode,'town');
+assert.equal(result.detectorVersion,5);assert.equal(result.areaMode,'town');
 assert.equal(result.rules.length,1);assert.equal(result.rules[0].town,'bangor');assert.equal(result.rules[0].evidence,3);
 assert.equal(result.summary.configuredJobs,3);assert.equal(result.summary.historyFallbackJobs,0);
 console.log('Native current recurring jobs and town matching verified without historical visits or a live assignment request.');

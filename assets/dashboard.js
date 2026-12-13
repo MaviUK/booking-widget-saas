@@ -1,8 +1,8 @@
-import {setupProgress,setupKey,previewKey,previewOutcome,SETUP_STEPS} from './onboarding.js?v=current-rota-v4';
+import {setupProgress,setupKey,previewKey,previewOutcome,SETUP_STEPS} from './onboarding.js?v=local-towns-v5';
 import { setupEmailPanel } from './email-panel.js?v=emails-live-20261213';
-import { normaliseSchedule, WEEKDAYS, SCHEDULE_REASONS, assertCurrentBackupSchedule, validateBackupProposal, backupSaveMatches } from './scheduling.js?v=current-rota-v4';
-import { PREVIEW_REQUEST, PREVIEW_RESULT, isPreviewFrameMessage } from './preview-bridge.js?v=current-rota-v4';
-import { BACKUP_DETECTOR_VERSION,backupEvidenceWindowStart,townLabel } from './backup-round-analysis.js?v=current-rota-v4';
+import { normaliseSchedule, WEEKDAYS, SCHEDULE_REASONS, assertCurrentBackupSchedule, validateBackupProposal, backupSaveMatches } from './scheduling.js?v=local-towns-v5';
+import { PREVIEW_REQUEST, PREVIEW_RESULT, isPreviewFrameMessage } from './preview-bridge.js?v=local-towns-v5';
+import { BACKUP_DETECTOR_VERSION,backupEvidenceWindowStart,townLabel,areaRuleKey } from './backup-round-analysis.js?v=local-towns-v5';
 import { parseAuthRedirect, passwordValidationError, recoveryEndpoint } from './auth-recovery.js';
 import { eligibleSqueegeeJobChoices } from './test-job-choices.js?v=full-catalog-20261129';
 import { MAX_SERVICES, makeServiceDrafts, newServiceDraft, changeServiceMapping, serviceSettingsFromDrafts } from './service-designer.js?v=subcategory-20261129';
@@ -1753,7 +1753,7 @@ let backupWorker=null,backupRun=0,backupProposal=null,backupAnalysisPending=fals
 function resetBackupAnalysis(keepFile=false){
  backupRun++;if(backupWorker)backupWorker.terminate();backupWorker=null;backupProposal=null;backupAnalysisPending=false;
  if(keepFile!==true)el('backup-round-file').value='';el('backup-round-progress').hidden=true;el('backup-round-progress').value=0;
- el('backup-round-proposal').hidden=true;el('backup-round-table').replaceChildren();el('backup-normal-rounds').replaceChildren();
+ el('backup-round-proposal').hidden=true;el('backup-round-table').replaceChildren();el('backup-normal-rounds').replaceChildren();el('backup-review-areas').replaceChildren();el('backup-review-panel').hidden=true;
  el('backup-round-analyze').disabled=false;el('backup-round-cancel').hidden=true;
  el('backup-round-status').textContent='Select a recent backup and use a verified Squeegee connection.';
 }
@@ -1761,26 +1761,47 @@ function renderBackupTable(target,rules,selectable=false){
  target.replaceChildren();
  const table=document.createElement('table'),head=document.createElement('thead'),hr=document.createElement('tr');
  const townMode=rules.some(r=>r.town!=null);
- const columns=[...(selectable?['Use']:[]),townMode?'Town':'Postcode sector','Week / day','Squeegee round','Customers'];
+ const columns=[...(selectable?['Use']:[]),'Week / day','Squeegee round',townMode?'Town / village':'Postcode sector','Customers'];
  for(const c of columns){const th=document.createElement('th');th.textContent=c;hr.append(th);}
  head.append(hr);table.append(head);
  const body=document.createElement('tbody');
- for(let i=0;i<rules.length;i++){
-  const r=rules[i],tr=document.createElement('tr');
+ // Keep every area as its own selectable rule; sort only the presentation.
+ const ordered=rules.map((r,i)=>({r,i})).sort((a,b)=>a.r.week-b.r.week||a.r.day-b.r.day||(a.r.label||'').localeCompare(b.r.label||'',undefined,{numeric:true})||areaRuleKey(a.r).localeCompare(areaRuleKey(b.r)));
+ for(const {r,i} of ordered){
+  const tr=document.createElement('tr');
   const area=townMode?townLabel(r.town):r.sector;
   if(selectable){const cell=document.createElement('td'),check=document.createElement('input');check.type='checkbox';check.checked=true;check.dataset.ruleIndex=String(i);check.setAttribute('aria-label','Use '+area+' week '+r.week+' '+WEEKDAYS[r.day]);cell.append(check);tr.append(cell);}
-  for(const v of [area,'Week '+r.week+' / '+WEEKDAYS[r.day],r.label||r.groupId,String(r.evidence)]){const td=document.createElement('td');td.textContent=v;tr.append(td);}
+  for(const v of ['Week '+r.week+' / '+WEEKDAYS[r.day],r.label||r.groupId,area,String(r.evidence)]){const td=document.createElement('td');td.textContent=v;tr.append(td);}
   body.append(tr);
  }
  table.append(body);target.append(table);
 }
-function renderNormalRoundPatterns(patterns){
+function renderReviewAreas(areas,total){
+ const target=el('backup-review-areas'),panel=el('backup-review-panel');
+ target.replaceChildren();panel.hidden=!areas.length;
+ const reasons={conflicting_rounds:'Conflicting rounds',low_evidence:'Fewer than 3 customers',uncertain_round:'Round timing needs review'};
+ for(const r of areas){
+  const row=document.createElement('div');row.className='backup-round-pattern';
+  const title=document.createElement('strong');title.textContent=r.town?townLabel(r.town):r.sector;
+  const details=document.createElement('span');details.textContent='Week '+r.week+' · '+WEEKDAYS[r.day]+' · '+(reasons[r.reason]||'Review required')+' · '+r.candidates.map(c=>(c.label||'Unnamed round')+' ('+c.evidence+' customers)').join(', ');
+  row.append(title,details);target.append(row);
+ }
+ if(total>areas.length){
+  const note=document.createElement('p');note.className='hint';note.textContent='Showing '+areas.length+' of '+total+' areas needing review.';target.append(note);
+ }
+}
+function renderNormalRoundPatterns(patterns,rules){
  const target=el('backup-normal-rounds');target.replaceChildren();
  for(const r of patterns){
   const row=document.createElement('div');row.className='backup-round-pattern';
   const title=document.createElement('strong');title.textContent=r.label||'Unnamed round';
   const details=document.createElement('span');details.textContent=r.status==='detected'?'Week '+r.weeks.join(' / ')+' · '+WEEKDAYS[r.day]+' · '+r.support+'/'+r.customers+' customers ('+r.share+'%)'+(r.exceptionVisits?' · '+r.exceptionVisits+' off-cycle visits ignored':''):'Needs review · strongest pattern '+r.support+'/'+r.customers+' customers ('+r.share+'%)';
-  row.append(title,details);target.append(row);
+  row.append(title,details);
+  const areas=[...new Set(rules.filter(a=>a.groupId===r.groupId).map(a=>a.town?townLabel(a.town):a.sector))].sort((a,b)=>a.localeCompare(b));
+  if(areas.length){
+   const coverage=document.createElement('span');coverage.textContent=areas.length+' approved candidates: '+areas.join(', ');row.append(coverage);
+  }
+  target.append(row);
  }
 }
 function paintApprovedBackup(){
@@ -1811,7 +1832,7 @@ el('backup-round-analyze').addEventListener('click',async()=>{
   const result=await admin('POST',{action:'list_squeegee_job_groups',businessId:b.id});
   if(!current()){if(run===backupRun)finish();return;}
   if(!result.jobGroups?.length)throw Error('No current Squeegee rounds found.');
-  const worker=new Worker('/assets/backup-round-worker.js?v=current-rota-v4',{type:'module'});backupWorker=worker;
+  const worker=new Worker('/assets/backup-round-worker.js?v=local-towns-v5',{type:'module'});backupWorker=worker;
   let liveLookupStarted=false;
   worker.onmessage=async e=>{
    if(!current()){worker.terminate();if(run===backupRun)finish();return;}
@@ -1844,11 +1865,12 @@ el('backup-round-analyze').addEventListener('click',async()=>{
     try{backupProposal=validateBackupProposal(m.result,cycleWeeks,undefined,areaMode);}catch(error){backupProposal=null;status.textContent=error.message;el('backup-round-cancel').hidden=false;return;}
     const s=backupProposal.summary;
     status.textContent=backupProposal.rules.length?'Backup analysed locally. Review the detected rounds, then approve and save.':'No unambiguous area rounds detected. Check the backup and cycle, or configure rounds manually.';
-    el('backup-round-summary').textContent='Detector v'+backupProposal.detectorVersion+' · '+(areaMode==='town'?'Town matching':'Postcode matching')+' · '+s.configuredJobs+' jobs with current recurring dates · '+s.historyFallbackJobs+' jobs using fallback visits ('+backupProposal.windowStart+' to '+backupProposal.asOf+') · '+s.configurationConflicts+' conflicting configured weekdays · '+s.ignoredHistoricalVisits+' historical visits ignored for configured jobs · '+s.olderOccurrences+' older visits ignored · week 1 starts '+backupProposal.anchorMonday+' · '+s.activeCustomers+' active customers · '+s.matchedJobs+' jobs with recent schedule evidence · '+backupProposal.rules.length+' suggested rules · '+s.normalRounds+' normal round patterns · '+s.uncertainRounds+' rounds need review · '+s.uncertainAreaSlots+' area/day slots with uncertain rounds · '+s.ignoredExceptionVisits+' off-cycle visits ignored · '+s.outsideCycleJobs+' jobs without recent normal-cycle evidence · '+s.ambiguous+' conflicting area/day slots · '+s.lowEvidence+' slots with too little evidence · '+s.missingPostcodes+' customers without a recognized postcode · '+s.missingTowns+' without a recognized town · '+s.missingAreaJobs+' jobs without a usable selected area · '+s.unknownGroups+' jobs with unavailable groups. '+s.activeJobs+' active job records · '+s.weeklyJobs+' compatible weekly jobs · '+s.eligibleJobs+' eligible job IDs · '+s.recentOccurrences+' recent dated occurrences · '+s.missingGroupJobs+' missing backup round IDs · '+s.liveResolved+' matched via current Squeegee · '+s.unresolvedGroups+' still without round IDs · '+s.invalidIdentityJobs+' invalid job identities · '+s.noDates+' jobs without matching visit dates'+(s.liveLookup==='unavailable'?' · current Squeegee lookup incomplete; missing rounds held for review':s.liveLookup==='complete'?' · '+s.liveAssignmentCount+' current round assignments returned from '+s.liveCustomersWithJobs+' customers with jobs':'')+'.';
+    el('backup-round-summary').textContent='Detector v'+backupProposal.detectorVersion+' · '+(areaMode==='town'?'Town matching':'Postcode matching')+' · '+s.configuredJobs+' jobs with current recurring dates · '+s.historyFallbackJobs+' jobs using fallback visits ('+backupProposal.windowStart+' to '+backupProposal.asOf+') · '+s.configurationConflicts+' conflicting configured weekdays · '+s.ignoredHistoricalVisits+' historical visits ignored for configured jobs · '+s.olderOccurrences+' older visits ignored · week 1 starts '+backupProposal.anchorMonday+' · '+s.activeCustomers+' active customers · '+s.matchedJobs+' jobs with recent schedule evidence · '+backupProposal.rules.length+' suggested area rules · '+new Set(backupProposal.rules.map(areaRuleKey)).size+' distinct areas · '+s.normalRounds+' normal round patterns · '+s.uncertainRounds+' rounds need review · '+s.uncertainAreaSlots+' area/day slots with uncertain rounds · '+s.ignoredExceptionVisits+' off-cycle visits ignored · '+s.outsideCycleJobs+' jobs without recent normal-cycle evidence · '+s.ambiguous+' conflicting area/day slots · '+s.lowEvidence+' slots with too little evidence · '+s.missingPostcodes+' customers without a recognized postcode · '+s.missingTowns+' without a recognized town · '+s.missingAreaJobs+' jobs without a usable selected area · '+s.unknownGroups+' jobs with unavailable groups. '+s.activeJobs+' active job records · '+s.weeklyJobs+' compatible weekly jobs · '+s.eligibleJobs+' eligible job IDs · '+s.recentOccurrences+' recent dated occurrences · '+s.missingGroupJobs+' missing backup round IDs · '+s.liveResolved+' matched via current Squeegee · '+s.unresolvedGroups+' still without round IDs · '+s.invalidIdentityJobs+' invalid job identities · '+s.noDates+' jobs without matching visit dates'+(s.liveLookup==='unavailable'?' · current Squeegee lookup incomplete; missing rounds held for review':s.liveLookup==='complete'?' · '+s.liveAssignmentCount+' current round assignments returned from '+s.liveCustomersWithJobs+' customers with jobs':'')+'.';
     el('backup-round-proposal').hidden=false;
     el('backup-round-apply').disabled=!backupProposal.rules.length;
     el('backup-round-cancel').hidden=false;
-    renderNormalRoundPatterns(backupProposal.roundPatterns||[]);
+    renderNormalRoundPatterns(backupProposal.roundPatterns||[],backupProposal.rules);
+    renderReviewAreas(backupProposal.reviewAreas||[],backupProposal.reviewAreasTotal||0);
     renderBackupTable(el('backup-round-table'),backupProposal.rules,true);
    }
   };

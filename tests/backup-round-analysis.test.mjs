@@ -103,7 +103,7 @@ test('whole-round phase beats two-week catch-up visits without hard-coding group
  for(let n=24;n<=26;n++)seed(s,n,'BT23 7AA',id(1),{},catchup);
  for(let n=27;n<=32;n++)seed(s,n,'BT23 4AA',id(2));
  const p=finishRoundAnalysis(s,groups);
- assert.equal(p.detectorVersion,4);assert.equal(p.summary.normalRounds,2);
+ assert.equal(p.detectorVersion,5);assert.equal(p.summary.normalRounds,2);
  assert.equal(p.summary.ignoredExceptionVisits,6);assert.equal(p.summary.outsideCycleJobs,3);
  const first=p.rules.filter(r=>r.groupId===id(1));
  assert.deepEqual(first.map(r=>[r.sector,r.week,r.day]),[['BT23 4',3,0],['BT23 5',3,0]]);
@@ -260,4 +260,38 @@ test('town matching holds when distinct rounds overlap the same town and weekday
  for(let n=1;n<=6;n++)seed(s,n,'BT20 4AA',n<4?id(1):id(2),{date:'2026-12-07',location:{town:'Bangor'}},[]);
  const p=finishRoundAnalysis(s,groups);
  assert.equal(p.rules.length,0);assert.equal(p.summary.ambiguous,1);
+});
+
+test('specific villages are not swallowed by their larger postal towns',()=>{
+ assert.equal(townForAddress('12 Example Road, Comber, Newtownards, County Down, BT23 5AA'),'comber');
+ assert.equal(townForAddress('12 Example Road, Millisle, Newtownards, Ards and North Down, BT22 2AA'),'millisle');
+ assert.equal(townForAddress('12 Example Road, Portaferry, Newtownards, BT22 1AA'),'portaferry');
+ assert.equal(townForAddress('12 Example Road, Groomsport, Bangor, BT19 6AA'),'groomsport');
+ assert.equal(townForAddress({village:'Carrowdore',postTown:'Newtownards'}),'carrowdore');
+ assert.equal(townForAddress('12, Unclear, Newtownards, BT23 4AA'),null);
+ assert.equal(townForAddress('12 Example Road, Comber BT23 5AA'),'comber');
+});
+test('one round and day retains every distinct local town, and shows sparse towns separately',()=>{
+ const s=makeRoundState(asOf,4,today,'town');
+ const places=['Comber','Newtownards','Millisle'];
+ for(let i=0;i<places.length;i++)for(let n=1;n<=3;n++){
+  const t=places[i];seed(s,i*3+n,'BT23 4AA',id(1),{date:'2026-12-07',location:{addressDescription:'12 Synthetic Road, '+t+(t==='Newtownards'?'':', Newtownards')+', County Down, BT23 4AA'}},[]);
+ }
+ seed(s,10,'BT23 4AA',id(1),{date:'2026-12-07',location:{addressDescription:'12 Synthetic Road, Carrowdore, Newtownards, BT23 4AA'}},[]);
+ const p=finishRoundAnalysis(s,groups);
+ assert.deepEqual(p.rules.map(r=>r.town),['comber','millisle','newtownards']);
+ assert.ok(p.rules.every(r=>r.week===1&&r.day===0&&r.groupId===id(1)&&r.evidence===3));
+ assert.equal(p.reviewAreasTotal,1);assert.deepEqual(p.reviewAreas,[{town:'carrowdore',week:1,day:0,reason:'low_evidence',candidates:[{label:'Round 01',evidence:1}]}]);
+ const schedule=policy(p);
+ for(const t of places)assert.equal(calculateSchedule(schedule,'2027-01-04',groups,{today,town:t,postcode:'BT23 4AA'}).jobGroup,id(1));
+ assert.equal(calculateSchedule(schedule,'2027-01-04',groups,{today,town:'Carrowdore',postcode:'BT23 4AA'}).reason,'no_detected_area_round');
+ assert.deepEqual(publicSettings(normaliseSettings({...defaultSettings,schedule})).townOptions,['Comber','Millisle','Newtownards']);
+ assert.ok(!JSON.stringify(p).includes('Synthetic Road'));
+});
+test('legacy town allocations remain readable but require a fresh detection',()=>{
+ const s=makeRoundState(asOf,4,today,'town');
+ for(let n=1;n<=3;n++)seed(s,n,'BT23 4AA',id(1),{date:'2026-12-07',location:{town:'Comber'}},[]);
+ const p=finishRoundAnalysis(s,groups),old=normaliseSchedule({...policy(p),detectorVersion:4});
+ assert.equal(old.detectorVersion,4);assert.equal(old.rounds[0].town,'comber');
+ assert.throws(()=>assertCurrentBackupSchedule(old,today),/older version/);
 });
