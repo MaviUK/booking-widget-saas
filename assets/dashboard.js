@@ -1739,9 +1739,9 @@ el('load-schedule-rounds').addEventListener('click',async()=>{
 // Native backup parsing runs in an isolated worker. Never upload the file,
 // full addresses, or customer/job identities to any endpoint.
 let backupWorker=null,backupRun=0,backupProposal=null;
-function resetBackupAnalysis(){
+function resetBackupAnalysis(keepFile=false){
  backupRun++;if(backupWorker)backupWorker.terminate();backupWorker=null;backupProposal=null;
- el('backup-round-file').value='';el('backup-round-progress').hidden=true;el('backup-round-progress').value=0;
+ if(keepFile!==true)el('backup-round-file').value='';el('backup-round-progress').hidden=true;el('backup-round-progress').value=0;
  el('backup-round-proposal').hidden=true;el('backup-round-table').replaceChildren();
  el('backup-round-analyze').disabled=false;el('backup-round-cancel').hidden=true;
  el('backup-round-status').textContent='Select a recent backup and use a verified Squeegee connection.';
@@ -1774,7 +1774,8 @@ el('backup-round-analyze').addEventListener('click',async()=>{
  if(!b?.connected||b.verificationStatus!=='verified'){status.textContent='Verify your Squeegee connection first.';return;}
  if(!file||!/\.sqg$/i.test(file.name)||file.size>65000000){status.textContent='Select a .sqg backup under 65 MB.';return;}
  const cycleWeeks=Number(el('form-schedule-cycle').value),key=scheduleKey(b);
- resetBackupAnalysis();const run=backupRun;
+ resetBackupAnalysis(true);const run=backupRun;
+ if(el('workspace-notice').textContent==='Detect and approve your Squeegee backup rounds first.')clearNotice();
  el('backup-round-analyze').disabled=true;el('backup-round-cancel').hidden=false;el('backup-round-progress').hidden=false;
  status.textContent='Loading the current Squeegee rounds…';
  const current=()=>run===backupRun&&!!account&&scheduleKey(selected())===key&&el('form-schedule-mode').value==='backup'&&cycleWeeks===Number(el('form-schedule-cycle').value);
@@ -1783,21 +1784,22 @@ el('backup-round-analyze').addEventListener('click',async()=>{
   const result=await admin('POST',{action:'list_squeegee_job_groups',businessId:b.id});
   if(!current()){if(run===backupRun)finish();return;}
   if(!result.jobGroups?.length)throw Error('No current Squeegee rounds found.');
-  const worker=new Worker('/assets/backup-round-worker.js?v=backup-rounds-20261213',{type:'module'});backupWorker=worker;
+  const worker=new Worker('/assets/backup-round-worker.js?v=backup-reader-20261213',{type:'module'});backupWorker=worker;
   worker.onmessage=e=>{
    if(!current()){worker.terminate();if(run===backupRun)finish();return;}
    const m=e.data||{};
    if(m.type==='progress'){status.textContent=m.stage;el('backup-round-progress').value=m.percent;return;}
-   if(m.type==='error'){finish();status.textContent=m.message;return;}
+   if(m.type==='error'){finish();status.textContent=m.message+' (Diagnostic '+(m.code||'BK00')+')';return;}
    if(m.type==='complete'){
     finish();backupProposal=m.result;const s=backupProposal.summary;
     status.textContent=backupProposal.rules.length?'Backup analysed locally. Review the detected rounds.':'No unambiguous postcode-sector rounds detected. Check the backup and cycle, or configure rounds manually.';
     el('backup-round-summary').textContent='Backup '+backupProposal.asOf+' · week 1 starts '+backupProposal.anchorMonday+' · '+s.activeCustomers+' active customers · '+s.matchedJobs+' jobs with recent schedule evidence · '+backupProposal.rules.length+' suggested rules · '+s.ambiguous+' conflicting area/day slots · '+s.lowEvidence+' slots with too little evidence · '+s.missingPostcodes+' customers without a recognized postcode · '+s.unknownGroups+' jobs with unavailable groups.';
-    el('backup-round-proposal').hidden=!backupProposal.rules.length;
+    el('backup-round-proposal').hidden=false;
+    el('backup-round-apply').disabled=!backupProposal.rules.length;
     renderBackupTable(el('backup-round-table'),backupProposal.rules,true);
    }
   };
-  worker.onerror=()=>{if(current()){finish();status.textContent='Backup reader unavailable or device memory limit reached. Try a smaller recent .sqg file on a computer.';}};
+  worker.onerror=()=>{if(current()){finish();status.textContent='Backup reader stopped unexpectedly or exceeded device memory. Try on a computer, or retry after refreshing. (Diagnostic BK12)';}};
   worker.postMessage({file,cycleWeeks,groups:result.jobGroups});
  }catch(e){if(current()){finish();status.textContent=e.message||'Could not load current rounds.';}}
 });
