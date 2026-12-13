@@ -1,3 +1,4 @@
+import {setupProgress,setupKey,previewKey,previewOutcome,SETUP_STEPS} from './onboarding.js?v=guided-setup-20261213';
 import { setupEmailPanel } from './email-panel.js?v=emails-live-20261213';
 import { normaliseSchedule, WEEKDAYS, SCHEDULE_REASONS } from './scheduling.js?v=backup-rounds-20261213';
 import { PREVIEW_REQUEST, PREVIEW_RESULT, isPreviewFrameMessage } from './preview-bridge.js?v=backup-rounds-20261213';
@@ -29,6 +30,7 @@ let draftBusinessId = null;
 let savedDraftFingerprint = null;
 let savingSettings = false;
 let scheduleCatalogue=[],scheduleCatalogueKey=null,scheduleStoredRounds=[];
+let onboardingPreview=null,onboardingControls=null,onboardingControlRequest=0;
 const emailPanel=setupEmailPanel({el,getBusiness:()=>selected(),getToken:accessToken,isSignedIn:()=>!!account});
 
 function draftFingerprint() {
@@ -46,6 +48,7 @@ function updateDraftStatus() {
   status.textContent = savingSettings ? 'Saving settings…' : dirty ? 'Unsaved changes' : 'All changes saved';
   status.classList.toggle('unsaved',dirty);
   el('preview-draft-notice').hidden = !dirty;
+  renderOnboarding();
 }
 function selectDashboardTab(value, scroll = false, focus = false) {
   activeTab = applyDashboardTab(el,value);
@@ -141,6 +144,7 @@ function processEmailConfirmation() {
   return 'signed_in';
 }
 function logOut() {
+  onboardingPreview=null;onboardingControls=null;onboardingControlRequest++;
   emailPanel.clear();
   resetBackupAnalysis();
   account = null;
@@ -607,9 +611,10 @@ function render(resetSettings = false) {
 }
 async function execute(payload, successText) {
   clearNotice();
+  const oldIds=new Set(businesses.map(b=>b.id));
   const result = await admin('POST', payload);
   businesses = result.businesses || [];
-  selectedId = businesses.some(b => b.id === selectedId) ? selectedId : businesses[0]?.id || null;
+  selectedId = payload.action==='create_business'?(businesses.find(b=>!oldIds.has(b.id))?.id||businesses[0]?.id||null):businesses.some(b => b.id === selectedId) ? selectedId : businesses[0]?.id || null;
   if (payload.action === 'connect_squeegee' || payload.action === 'disconnect_squeegee') {
     serviceCatalog = [];
     catalogBusinessId = null;
@@ -619,7 +624,7 @@ async function execute(payload, successText) {
     customerSearchResults = [];
     customerSearchBusinessId = null;
   }
-  render(payload.action === 'save_settings');
+  render(['save_settings','connect_squeegee','disconnect_squeegee','create_business'].includes(payload.action));
   notice(successText);
 }
 el('auth-toggle').addEventListener('click', () => {
@@ -741,6 +746,8 @@ el('signout').addEventListener('click', () => { if (!savingSettings && mayDiscar
 el('business-picker').addEventListener('change', () => {
   if (savingSettings || !mayDiscardSettings()) { el('business-picker').value = selectedId || ''; return; }
   selectedId = el('business-picker').value;
+  onboardingPreview=null;onboardingControls=null;onboardingControlRequest++;
+  el('squeegee-key').value='';
   activeTab = 'overview';
   clearNotice();
   serviceCatalog = [];
@@ -907,7 +914,9 @@ el('load-squeegee-services').addEventListener('click', async () => {
   }
 });
 el('key-form').addEventListener('submit', async (event) => {
-  event.preventDefault(); const button = event.submitter; button.disabled = true;
+  event.preventDefault(); const button = event.submitter;
+  if(savingSettings||hasUnsavedSettings()&&!confirm('Changing the Squeegee key resets service and round mappings. Discard unsaved form edits?'))return;
+  button.disabled = true;
   try {
     await execute({ action: 'connect_squeegee', businessId: selectedId, apiKey: el('squeegee-key').value }, 'API key encrypted and stored (not yet verified)');
     el('squeegee-key').value = '';
@@ -932,7 +941,7 @@ el('test-squeegee').addEventListener('click', async () => {
   }
 });
 el('disconnect-key').addEventListener('click', async () => {
-  if (!confirm('Disconnect the Squeegee API key for this business?')) return;
+  if(savingSettings||!confirm('Disconnect the Squeegee API key? Saved service and round mappings will be cleared, along with unsaved form edits.'))return;
   try { await execute({ action: 'disconnect_squeegee', businessId: selectedId }, 'Squeegee key disconnected'); }
   catch (error) { notice(error.message, true); }
 });
@@ -1398,7 +1407,7 @@ async function initialize() {
 initialize();
 
  
-// Stage 4 controls remain within the existing Testing tab.
+// Live controls are in the Overview; advanced diagnostics remain in Testing.
 let productionPanelBusiness=null;
 let productionPanelSettings=null;
 async function productionRequest(action,body={},businessId=selectedId){
@@ -1427,14 +1436,20 @@ function addProductionLine(){
   row.append(label,qlabel,dlabel,remove);lines.append(row);
 }
 async function refreshProductionStatus(businessId){
-  const data=await productionRequest('status',{},businessId);if(selectedId!==businessId)return;
-  const c=data.controls;el('production-enabled').checked=c.available;el('production-enabled').disabled=!c.canActivate;
+  const request=++onboardingControlRequest,key=setupKey(selected());
+  onboardingControls=null;el('production-status').textContent='Checking booking availability…';el('production-enabled').disabled=true;renderOnboarding();
+  let data;
+  try{data=await productionRequest('status',{},businessId);}
+  catch(e){if(request!==onboardingControlRequest)return;throw e;}
+  if(!account||selectedId!==businessId||request!==onboardingControlRequest||key!==setupKey(selected()))return;
+  const c=data.controls;onboardingControls={key,controls:c};el('production-enabled').checked=c.available;
   el('production-status').textContent=[
     c.available?'Automatic booking active':'Public bookings disabled',
     c.verified?'API verified':'API verification required',c.mapped?'Services mapped':'Complete service mappings',
     'Free access',c.scheduleConfigured?'Cleaning rota configured':'Set up your cleaning rota',c.contractReady?(c.schedulingReady?'Supported booking frequencies':'Review booking frequencies'):'Platform scheduling tests pending',
     c.approved?'Configuration approved':'Enable bookings once ready'
   ].join(' · ');
+  renderOnboarding();
 }
 function renderProductionPanel(b){
   const fingerprint=JSON.stringify(b.settings?.services||[]);
@@ -1443,16 +1458,19 @@ function renderProductionPanel(b){
     el('production-result').hidden=true;el('production-history-result').hidden=true;el('production-enabled').checked=false;el('production-enabled').disabled=true;
   }
   el('production-preview').disabled=!b.connected||b.verificationStatus!=='verified';
-  void refreshProductionStatus(b.id).catch(()=>{if(selectedId===b.id){el('production-enabled').disabled=true;el('production-status').textContent='Cannot confirm production status; automatic booking remains locked.';}});
+  void refreshProductionStatus(b.id).catch(()=>{if(selectedId===b.id&&onboardingControls===null){el('production-enabled').disabled=true;el('production-status').textContent='Cannot confirm production status; automatic booking remains locked.';renderOnboarding();}});
 }
 el('production-add').addEventListener('click',addProductionLine);
 el('production-enabled').addEventListener('change',async()=>{
-  const businessId=selectedId;try{await productionRequest('set_enabled',{enabled:el('production-enabled').checked},businessId);await refreshProductionStatus(businessId);}
-  catch(e){if(selectedId===businessId){el('production-enabled').checked=false;productionOutput('production-result',e.message,true);}}
+  const businessId=selectedId,enabled=el('production-enabled').checked;
+  if(enabled&&(hasUnsavedSettings()||onboardingControls?.key!==setupKey(selected())||!onboardingControls?.controls?.canActivate)){el('production-enabled').checked=false;notice('Save your settings and check booking availability first.',true);return;}
+  el('production-enabled').disabled=true;
+  try{await productionRequest('set_enabled',{enabled},businessId);if(selectedId===businessId)await refreshProductionStatus(businessId);}
+  catch(e){if(selectedId===businessId){notice(e.message,true);await refreshProductionStatus(businessId).catch(()=>{el('production-enabled').checked=false;el('production-enabled').disabled=true;});}}
 });
 el('production-disable').addEventListener('click',async()=>{
-  const businessId=selectedId;try{await productionRequest('set_enabled',{enabled:false},businessId);await refreshProductionStatus(businessId);}
-  catch(e){if(selectedId===businessId)productionOutput('production-result',e.message,true);}
+  const businessId=selectedId;try{await productionRequest('set_enabled',{enabled:false},businessId);if(selectedId===businessId)await refreshProductionStatus(businessId);}
+  catch(e){if(selectedId===businessId)notice(e.message,true);}
 });
 el('production-preview').addEventListener('click',async()=>{
   const businessId=selectedId,button=el('production-preview');button.disabled=true;
@@ -1615,17 +1633,21 @@ window.addEventListener('message',async event=>{
  const b=selected(),frame=el('preview-frame');
  if(!isPreviewFrameMessage(event,{origin:location.origin,frame:frame.contentWindow,widgetId:b?.public_id,active:!!account&&activeTab==='preview'}))return;
  const {requestId,widgetId,booking}=event.data;
- const target=event.source,businessId=b.id;
+ const target=event.source,businessId=b.id,testKey=previewKey(b);
  const reply=fields=>{
   if(account&&selectedId===businessId&&frame.contentWindow===target&&activeTab==='preview')
    target.postMessage({type:PREVIEW_RESULT,requestId,widgetId,...fields},location.origin);
  };
  if(customerPreviewInFlight){reply({error:'A test is already running. Try again after it finishes.'});return;}
  customerPreviewInFlight=requestId;
+ onboardingPreview=null;renderOnboarding();
  try{
   // Always take business ID from the authenticated dashboard, not the message.
   const result=await productionRequest('form_preview',{booking},businessId);
   if(result.simulationOnly!==true||result.approvedToWrite!==false)throw Error('Invalid test response.');
+  if(account&&selectedId===businessId&&previewKey(selected())===testKey&&frame.contentWindow===target&&activeTab==='preview'){
+   onboardingPreview={key:testKey,outcome:previewOutcome(result)};renderOnboarding();
+  }
   reply({result});
  }catch(e){reply({error:e.message||'Could not complete the read-only test.'});}
  finally{if(customerPreviewInFlight===requestId)customerPreviewInFlight=null;}
@@ -1787,4 +1809,59 @@ el('backup-round-apply').addEventListener('click',()=>{
  const p={asOf:backupProposal.asOf,cycleWeeks:backupProposal.cycleWeeks,anchorMonday:backupProposal.anchorMonday,rules};
  el('form-backup-rules').value=JSON.stringify(p);paintApprovedBackup();updateDraftStatus();
  el('backup-round-status').textContent='Detected rules approved in your draft. Press Save form settings to activate them in the preview.';
+});
+
+
+// Guided setup is a presentation of saved configuration and read-only results.
+// No checklist button can bypass the production approval endpoint.
+function renderOnboarding(){
+ const b=selected();if(!account||!b||el('business-editor').hidden)return;
+ const key=setupKey(b),dirty=hasUnsavedSettings(),controls=onboardingControls?.key===key?onboardingControls.controls:null;
+ const p=setupProgress(b,{preview:onboardingPreview,dirty,controls});
+ el('onboarding-count').textContent=p.done+' of '+p.total+' steps complete';
+ el('onboarding-progress').max=p.total;el('onboarding-progress').value=p.done;
+ el('onboarding-draft-note').hidden=!dirty;
+ el('onboarding-form-status').textContent=p.configurationComplete?'Setup reviewed':p.done?'Setup in progress':'Not set up';
+ const container=el('onboarding-steps');container.replaceChildren();
+ for(const [i,step] of p.steps.entries()){
+  const button=document.createElement('button');button.type='button';button.className='onboarding-step'+(step.done?' complete':'');
+  const number=document.createElement('span');number.className='onboarding-number';number.textContent=step.done?'✓':String(i+1);number.setAttribute('aria-hidden','true');
+  const words=document.createElement('span');words.className='onboarding-step-text';
+  const title=document.createElement('strong');title.textContent=step.title;
+  const desc=document.createElement('small');desc.textContent=step.done?step.detail:step.description+' '+step.detail+'.';
+  words.append(title,desc);
+  const status=document.createElement('span');status.className='onboarding-step-status';status.textContent=step.done?'Done':'Set up →';
+  button.append(number,words,status);button.addEventListener('click',()=>selectDashboardTab(step.tab,true,true));container.append(button);
+ }
+ const next=el('onboarding-continue');next.textContent=p.configurationComplete?'Review go-live status':p.done===p.total?'Save your changes':p.done===0?'Start setup':'Continue setup';
+ next.disabled=savingSettings;
+ el('onboarding-launch').textContent={
+  active:'Automatic bookings are active.',
+  eligible:'The server reports that activation is available. Review your saved settings before enabling.',
+  platform_pending:'Not live yet — platform integration verification is still required. You do not need to repeat the platform’s controlled tests.',
+  requirements_pending:'Not live yet — complete your Squeegee connection, service mappings and scheduling requirements.',
+  unknown:'Booking availability has not been confirmed. Live activation remains locked until the server responds.'
+ }[p.launch];
+ el('production-enabled').disabled=savingSettings||dirty||!controls?.canActivate;
+ const index=p.steps.findIndex(step=>step.tab===activeTab);
+ el('onboarding-nav').hidden=activeTab==='overview'||activeTab==='testing';
+ el('onboarding-nav-title').textContent=index>=0?'Step '+(index+1)+' of '+p.total+' — '+p.steps[index].title:'Optional customisation';
+ el('onboarding-nav-detail').textContent=index>=0?p.steps[index].detail+(dirty?' · Save your form changes before continuing.':''):'Return to setup at any time. These options are not required to launch.';
+ const advance=el('onboarding-next');
+ advance.textContent=index===p.total-1?'Review setup':index>=0?'Next: '+p.steps[index+1].title:'Continue setup';
+ advance.disabled=savingSettings||(index>=0&&(!p.steps[index].done||dirty));
+}
+el('onboarding-continue').addEventListener('click',()=>{
+ const b=selected();if(!b)return;
+ const p=setupProgress(b,{preview:onboardingPreview,dirty:hasUnsavedSettings()});
+ if(p.configurationComplete){el('launch-panel').scrollIntoView({block:'start'});return;}
+ if(p.done===p.total){selectDashboardTab('services',true,true);notice('Save your pending form changes, then review your setup.');return;}
+ selectDashboardTab(p.nextTab,true,true);
+});
+el('onboarding-back').addEventListener('click',()=>selectDashboardTab('overview',true,true));
+el('onboarding-next').addEventListener('click',()=>{
+ if(el('onboarding-next').disabled)return;
+ const i=SETUP_STEPS.findIndex(s=>s.tab===activeTab);
+ if(i>=0)selectDashboardTab(SETUP_STEPS[i+1]?.tab||'overview',true,true);
+ else {const p=setupProgress(selected(),{preview:onboardingPreview,dirty:hasUnsavedSettings()});selectDashboardTab(p.nextTab,true,true);}
 });
