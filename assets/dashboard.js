@@ -33,6 +33,7 @@ let savedDraftFingerprint = null;
 let savingSettings = false;
 let scheduleCatalogue=[],scheduleCatalogueKey=null,scheduleStoredRounds=[];
 let onboardingPreview=null,onboardingControls=null,onboardingControlRequest=0;
+let existingTestDraft=null,existingTestSending=false;
 const emailPanel=setupEmailPanel({el,getBusiness:()=>selected(),getToken:accessToken,isSignedIn:()=>!!account});
 
 function draftFingerprint() {
@@ -51,6 +52,7 @@ function updateDraftStatus() {
   status.classList.toggle('unsaved',dirty);
   el('preview-draft-notice').hidden = !dirty;
   renderOnboarding();
+  paintExistingTest();
 }
 function selectDashboardTab(value, scroll = false, focus = false) {
   activeTab = applyDashboardTab(el,value);
@@ -146,6 +148,7 @@ function processEmailConfirmation() {
   return 'signed_in';
 }
 function logOut() {
+  clearExistingTest();
   onboardingPreview=null;onboardingControls=null;onboardingControlRequest++;
   emailPanel.clear();
   resetBackupAnalysis();
@@ -511,6 +514,7 @@ function containerFocusNewService() {
 }
 function selected() { return businesses.find(b => b.id === selectedId); }
 function render(resetSettings = false) {
+  if(resetSettings||existingTestDraft?.businessId!==selectedId)clearExistingTest();
   const picker = el('business-picker');
   picker.replaceChildren();
   businesses.forEach(b => {
@@ -1638,6 +1642,32 @@ el('scheduled-cleanup').addEventListener('click',()=>scheduledAction('cleanup',{
  confirmation:'MANUALLY REMOVED TEST RECORDS',acknowledged:el('scheduled-cleanup-ack').checked,runId:scheduledRun?.run_id,revision:scheduledRun?.revision
 }));
 
+// Real test requires a separate direct owner click. The iframe bridge remains GET-only upstream.
+function clearExistingTest(){existingTestDraft=null;el('existing-test-ack').checked=false;el('existing-test-result').textContent='Run a read-only test first.';paintExistingTest();}
+function paintExistingTest(){
+ const ready=!!existingTestDraft&&!!account&&activeTab==='preview'&&existingTestDraft.businessId===selectedId&&existingTestDraft.key===previewKey(selected())&&!hasUnsavedSettings();
+ el('existing-test-ack-label').hidden=!ready;el('existing-test-send').hidden=!ready;el('existing-test-send').disabled=!ready||!el('existing-test-ack').checked||existingTestSending;
+ el('existing-test-refresh').disabled=existingTestSending;
+}
+function existingTestText(test){
+ if(!test)return 'No real existing-customer test has been sent.';
+ if(test.state==='blocked')return 'A previous reservation exists. Do not send another job.';
+ const j=test.job||{},frequency=j.frequencyType==='adhoc'?'One-off':'Every '+j.frequencyInterval+' weeks';
+ return (test.state==='job_visible'?'One real job found in Squeegee. Inspect the actual first date, frequency and round before removing it.':test.state==='attempted'?'Test was reserved and may have been attempted. Check Squeegee; do not send it again.':'Test needs manual review. Do not resend.')+'\n'+(j.name||'')+' — £'+((j.pricePence||0)/100).toFixed(2)+' — '+frequency+' — '+(j.firstCleaningDate||'')+' — round '+(j.roundLabel||'')+(test.jobId?'\nJob ID: '+test.jobId:'')+'\nDo not delete the existing customer. Public bookings remain locked.';
+}
+el('existing-test-ack').addEventListener('change',paintExistingTest);
+el('existing-test-refresh').addEventListener('click',async()=>{
+ const businessId=selectedId;try{const r=await productionRequest('existing_test_status',{},businessId);if(selectedId!==businessId)return;if(r.test){clearExistingTest();productionOutput('existing-test-result',existingTestText(r.test));}else productionOutput('existing-test-result',existingTestDraft?'No real job sent yet. Review the confirmed preview and tick the box to send.':existingTestText(null));}catch(e){if(selectedId===businessId)productionOutput('existing-test-result',e.message,true);}
+});
+el('existing-test-send').addEventListener('click',async()=>{
+ const draft=existingTestDraft;if(!draft||existingTestSending||el('existing-test-send').disabled)return;
+ const j=draft.offer.job;
+ if(!confirm('Create ONE real Squeegee job on the existing customer from your preview?\n'+draft.booking.customerName+' — '+draft.booking.addressLine+' — '+draft.booking.postcode+'\n'+j.name+' — £'+(j.pricePence/100).toFixed(2)+' — '+j.firstCleaningDate+' — round '+j.roundLabel+'\nThis is not a simulation. Remove only the test job before the visit. Squeegee may apply its own notifications or billing rules.'))return;
+ const businessId=draft.businessId;existingTestSending=true;clearExistingTest();paintExistingTest();productionOutput('existing-test-result','Sending one real test job. Do not repeat the request.');
+ try{const r=await productionRequest('existing_test_send',{booking:draft.booking,offerHash:draft.offer.offerHash,confirmation:'CREATE ONE REAL JOB ON MY TEST CUSTOMER',acknowledged:true},businessId);if(selectedId===businessId)productionOutput('existing-test-result',r.test?existingTestText(r.test):r.error||'Inspect Squeegee before taking further action.',r.test?.state!=='job_visible');}
+ catch(e){if(selectedId===businessId)productionOutput('existing-test-result',e.message+' Check real test status and inspect Squeegee before taking further action.',true);}
+ finally{existingTestSending=false;paintExistingTest();}
+});
 // Owner-only bridge: the iframe never receives an auth token. This handler can
 // call only the read-only form_preview action, never the live booking endpoint.
 let customerPreviewInFlight=null;
@@ -1652,6 +1682,7 @@ window.addEventListener('message',async event=>{
  };
  if(customerPreviewInFlight){reply({error:'A test is already running. Try again after it finishes.'});return;}
  customerPreviewInFlight=requestId;
+ clearExistingTest();
  onboardingPreview=null;renderOnboarding();
  try{
   // Always take business ID from the authenticated dashboard, not the message.
@@ -1659,13 +1690,22 @@ window.addEventListener('message',async event=>{
   if(result.simulationOnly!==true||result.approvedToWrite!==false)throw Error('Invalid test response.');
   if(account&&selectedId===businessId&&previewKey(selected())===testKey&&frame.contentWindow===target&&activeTab==='preview'){
    onboardingPreview={key:testKey,outcome:previewOutcome(result)};renderOnboarding();
+   const offer=result.existingTestOffer;
+   if(offer?.offerHash&&offer.job&&previewOutcome(result)==='tested'){
+    existingTestDraft={businessId,key:testKey,booking,offer};
+    productionOutput('existing-test-result','Ready for your confirmation: '+offer.job.name+' — £'+(offer.job.pricePence/100).toFixed(2)+' — '+offer.job.firstCleaningDate+' — round '+offer.job.roundLabel+'. One real job, existing customer only.');
+   }else if(offer?.test)productionOutput('existing-test-result',existingTestText(offer.test));
+   else if(offer?.message)productionOutput('existing-test-result',offer.message);
+   paintExistingTest();
   }
-  reply({result});
+  const {existingTestOffer:privateOffer,...previewResult}=result;
+  reply({result:previewResult});
  }catch(e){reply({error:e.message||'Could not complete the read-only test.'});}
  finally{if(customerPreviewInFlight===requestId)customerPreviewInFlight=null;}
 });
 el('reload-preview').addEventListener('click',()=>{
  const b=selected();if(!b)return;
+ clearExistingTest();
  el('preview-frame').src='/api/widget-frame?id='+encodeURIComponent(b.public_id)+'&preview=1&reload='+Date.now();
 });
 
