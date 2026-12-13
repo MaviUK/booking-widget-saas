@@ -32,6 +32,24 @@ await self.onmessage({data:{file:{name:'invalid.sqg',size:100,arrayBuffer:async(
 assert.equal(errorCode,'BK01');assert.equal(result,undefined);
 console.log('Invalid archive produces a specific privacy-safe diagnostic.');
 
+const omitted=records.map(r=>r.resourceType==='customers'?{...r,jobs:Object.fromEntries(Object.entries(r.jobs).map(([key,j])=>[key,{...j,jobGroup:null}]))}:r);
+zip.FS.writeFile('/'+name,'[\n'+omitted.map(r=>JSON.stringify(r)).join(',\n')+'\n]');
+zip.callMain(['a','-t7z','/missing-groups.sqg','/'+name]);
+const missingBytes=zip.FS.readFile('/missing-groups.sqg');
+const liveAssignments=Array.from({length:3},(_,i)=>({customerId:id(101+i),jobId:id(201+i),groupId:id(1)}));
+let requestedLive=false;result=undefined;error=undefined;
+self.postMessage=message=>{
+ if(message.type==='need-live-rounds'){
+  requestedLive=true;
+  void self.onmessage({data:{type:'live-rounds',ok:true,assignments:liveAssignments}});
+ }else if(message.type==='complete')result=message.result;else if(message.type==='error')error=message.message;
+};
+await self.onmessage({data:{file:{name:'missing-groups.sqg',size:missingBytes.byteLength,arrayBuffer:async()=>missingBytes.buffer.slice(missingBytes.byteOffset,missingBytes.byteOffset+missingBytes.byteLength)},cycleWeeks:4,groups:[{id:id(1),description:'Round 1'}]}});
+assert.equal(error,undefined);assert.equal(requestedLive,true);
+assert.equal(result?.rules?.length,1);assert.equal(result.summary.liveResolved,3);
+console.log('Native backup with missing group IDs reconciled locally using exact live assignments.');
+
+
 // CI also exercises the real browser WorkerFS path and the same worker CSP
 // as the published site, rather than testing only the Node fallback.
 if(process.argv.includes('--browser')){
