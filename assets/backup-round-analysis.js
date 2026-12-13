@@ -2,6 +2,7 @@
 // backup. All customer/job identities exist only in the isolated local worker.
 import {ukBookingToday} from './booking-date.js';
 export const MAX_BACKUP_RULES=300,MAX_BACKUP_AGE_DAYS=28,MIN_EVIDENCE=3;
+export const BACKUP_DETECTOR_VERSION=2,MIN_ROUND_SHARE=0.75;
 const DAY=86400000,UUID=/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const id=v=>typeof v==='string'&&UUID.test(v)?v.toLowerCase():null;
 export function validDate(v){return typeof v==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v)&&Number.isFinite(Date.parse(v+'T12:00:00Z'))&&new Date(v+'T12:00:00Z').toISOString().slice(0,10)===v;}
@@ -58,7 +59,7 @@ export function acceptRoundRecord(s,row){
    if(j.frequencyType!==2||!Number.isInteger(interval)||interval<1||interval>8||(s.cycleWeeks%interval!==0&&interval%s.cycleWeeks!==0)){s.unsupportedJobs++;continue;}
    s.weeklyJobs++;
    if(!job||id(key)!==job||id(j.customerId)!==customer){s.invalidIdentityJobs++;s.unsupportedJobs++;continue;}
-   if(!sector){s.missingSectorJobs++;s.unsupportedJobs++;continue;}
+   if(!sector)s.missingSectorJobs++; // Still valuable for learning the group-wide rota.
    if(s.jobs.has(job)||reference.conflict){s.conflictingJobs.add(job);continue;}
    if(!group)s.missingGroupJobs++;
    s.jobs.set(job,{customer,sector,group,interval});
@@ -98,47 +99,114 @@ export function reconcileLiveGroups(s,assignments){
   if(!j.group&&a){j.group=a.group;s.liveResolved++;}
  }
 }
+// A phase represents the repeating cleaning slots implied by an active
+// job's cadence, NOT the council's bin collection frequency. For example,
+// a two-weekly job can legitimately occupy two weeks of a four-week rota.
+function recurringPattern(date,interval,anchor,cycle){
+ const phase=slotFor(date,anchor,cycle),weeks=new Set();
+ let week=phase.week;
+ while(!weeks.has(week)){weeks.add(week);week=(week-1+interval)%cycle+1;}
+ const sorted=[...weeks].sort((a,b)=>a-b);
+ return {key:phase.day+':'+sorted.join(','),day:phase.day,weeks:sorted};
+}
+function addToSet(map,key,value){
+ if(!map.has(key))map.set(key,new Set());
+ map.get(key).add(value);
+}
+// Learn the normal rota globally by Squeegee group ID, then classify areas.
+// A customer with several bins contributes at most one vote to a group's
+// phase. Tied/contradictory customer votes count in the denominator but
+// cannot establish a pattern. No group-name or sequential-round assumption.
 export function finishRoundAnalysis(s,groups){
  if(!s.records||!s.activeCustomers)throw Error('No active Squeegee customer records were found.');
  const known=new Map(groups.filter(g=>id(g.id)).map(g=>[g.id.toLowerCase(),String(g.description||'').slice(0,100)]));
- const cells=new Map();let matchedJobs=0,unknownGroups=0,unreliableJobs=0,unresolvedGroups=0,noDates=0;
+ const roundEvidence=new Map(),cells=new Map(),uncertainCells=new Set(),roundPatterns=[];
+ let matchedJobs=0,unknownGroups=0,unreliableJobs=0,unresolvedGroups=0,noDates=0;
+ let uncertainRounds=0,ignoredExceptionVisits=0,outsideCycleJobs=0,ambiguousJobPatterns=0;
+ // Stage one: collect independent recurring-phase evidence across ALL areas.
  for(const [job,j] of s.jobs){
   if(s.conflictingJobs.has(job)){unreliableJobs++;continue;}
   if(!j.group){unresolvedGroups++;continue;}
   if(!known.has(j.group)){unknownGroups++;continue;}
   const dates=[...(s.occurrences.get(job)||new Map())].filter(([,customer])=>customer===j.customer).map(([date])=>date).sort();
   if(!dates.length){noDates++;unreliableJobs++;continue;}
-  const recent=dates.at(-1);
-  // Recent scheduled visits only. At least one cycle and a week of allowance.
-  if(ms(s.asOf)-ms(recent)>(j.interval*7+7)*DAY){unreliableJobs++;continue;}
-  const phase=slotFor(recent,s.anchorMonday,s.cycleWeeks);
-  // Ignore holiday moves/isolated odd dates only when there is enough other
-  // consistent evidence. Single recent dates can contribute to a cell, but
-  // multiple distinct customers are required before that cell is suggested.
-  const consistent=dates.filter(d=>(ms(recent)-ms(d))%(j.interval*7*DAY)===0);
-  if(consistent.length/dates.length<0.75){unreliableJobs++;continue;}
-  matchedJobs++;
-  const stride=j.interval;
-  let week=phase.week;const seen=new Set();
-  while(!seen.has(week)){
-   seen.add(week);
-   const key=j.sector+'|'+week+'|'+phase.day;
-   if(!cells.has(key))cells.set(key,{sector:j.sector,week,day:phase.day,groups:new Map()});
-   const cell=cells.get(key);
-   if(!cell.groups.has(j.group))cell.groups.set(j.group,new Set());
-   cell.groups.get(j.group).add(j.customer);
-   week=(week-1+stride)%s.cycleWeeks+1;
+  const recentEnough=date=>ms(s.asOf)-ms(date)<=(j.interval*7+7)*DAY;
+  if(!recentEnough(dates.at(-1))){unreliableJobs++;continue;}
+  const patterns=new Map();
+  for(const date of dates){
+   const p=recurringPattern(date,j.interval,s.anchorMonday,s.cycleWeeks);
+   if(!patterns.has(p.key))patterns.set(p.key,{...p,dates:[]});
+   patterns.get(p.key).dates.push(date);
   }
+  const ranked=[...patterns.values()].sort((a,b)=>b.dates.length-a.dates.length||a.key.localeCompare(b.key));
+  // A latest catch-up visit must not outweigh a recurring historical phase.
+  // A tied or stale majority cannot vote for the normal schedule.
+  const first=ranked[0],preferred=first.dates.length>dates.length/2&&recentEnough(first.dates.at(-1))?first.key:null;
+  if(!preferred)ambiguousJobPatterns++;
+  if(!roundEvidence.has(j.group))roundEvidence.set(j.group,{jobs:[],customers:new Set(),votes:new Map(),patterns:new Map()});
+  const e=roundEvidence.get(j.group);
+  e.customers.add(j.customer);
+  if(preferred)addToSet(e.votes,j.customer,preferred);
+  for(const p of patterns.values())e.patterns.set(p.key,{key:p.key,day:p.day,weeks:p.weeks});
+  e.jobs.push({job:j,patterns,recentEnough});
+ }
+ // Stage two: establish a strong normal phase per group, then use only
+ // evidence aligned with that phase for postcode-sector coverage.
+ for(const [group,e] of roundEvidence){
+  const support=new Map();
+  for(const [,votes] of e.votes){
+   if(votes.size!==1)continue;
+   const key=[...votes][0];support.set(key,(support.get(key)||0)+1);
+  }
+  const ranked=[...support].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0]));
+  const [key,votes]=ranked[0]||[null,0];
+  const total=e.customers.size,share=total?votes/total:0;
+  const normal=key&&votes>=MIN_EVIDENCE&&share>=MIN_ROUND_SHARE&&(!ranked[1]||ranked[1][1]<votes)?e.patterns.get(key):null;
+  const info={groupId:group,label:known.get(group),status:normal?'detected':'review',customers:total,support:votes,share:Math.round(share*100),exceptionVisits:0};
+  if(!normal){
+   uncertainRounds++;unreliableJobs+=e.jobs.length;
+   // A sparse/ambiguous group might legitimately serve the same area
+   // at this time. It cannot create a rule, but blocks a conflicting
+   // confident group from being assigned there automatically.
+   for(const {job:j,patterns,recentEnough} of e.jobs){
+    if(!j.sector)continue;
+    for(const p of patterns.values()){
+     if(!recentEnough(p.dates.at(-1)))continue;
+     for(const week of p.weeks)uncertainCells.add(j.sector+'|'+week+'|'+p.day);
+    }
+   }
+   roundPatterns.push(info);continue;
+  }
+  info.weeks=normal.weeks;info.day=normal.day;
+  for(const {job:j,patterns,recentEnough} of e.jobs){
+   const aligned=patterns.get(normal.key);
+   // Visits outside the established pattern never generate a second rule.
+   // A job with only exceptions, incompatible cadence, or stale aligned
+   // dates cannot prove that this postcode sector has normal service.
+   const exceptions=[...patterns.values()].filter(p=>p.key!==normal.key).reduce((n,p)=>n+p.dates.length,0);
+   ignoredExceptionVisits+=exceptions;info.exceptionVisits+=exceptions;
+   if(!aligned||!recentEnough(aligned.dates.at(-1))){
+    outsideCycleJobs++;unreliableJobs++;continue;
+   }
+   matchedJobs++;
+   if(!j.sector)continue;
+   for(const week of normal.weeks){
+    const cellKey=j.sector+'|'+week+'|'+normal.day;
+    if(!cells.has(cellKey))cells.set(cellKey,{sector:j.sector,week,day:normal.day,groups:new Map()});
+    addToSet(cells.get(cellKey).groups,group,j.customer);
+   }
+  }
+  roundPatterns.push(info);
  }
  const rules=[];let ambiguous=0,lowEvidence=0;
- for(const cell of cells.values()){
-  // Even a minority second group is a conflict, not a majority-vote guess.
-  if(cell.groups.size!==1){ambiguous++;continue;}
+ for(const [cellKey,cell] of cells){
+  if(cell.groups.size!==1||uncertainCells.has(cellKey)){ambiguous++;continue;}
   const [[group,customers]]=cell.groups;
   if(customers.size<MIN_EVIDENCE){lowEvidence++;continue;}
   rules.push({sector:cell.sector,week:cell.week,day:cell.day,groupId:group,label:known.get(group),evidence:customers.size});
  }
  rules.sort((a,b)=>a.sector.localeCompare(b.sector)||a.week-b.week||a.day-b.day||a.groupId.localeCompare(b.groupId));
+ roundPatterns.sort((a,b)=>a.label.localeCompare(b.label,undefined,{numeric:true})||a.groupId.localeCompare(b.groupId));
  if(rules.length>MAX_BACKUP_RULES)throw Error('More than 300 reliable area/day rules were found. This version needs a smaller coverage configuration.');
- return {asOf:s.asOf,cycleWeeks:s.cycleWeeks,anchorMonday:s.anchorMonday,rules,summary:{activeCustomers:s.activeCustomers,missingPostcodes:s.missingPostcodes,eligibleJobs:s.jobs.size,matchedJobs,unknownGroups,unreliableJobs,unsupportedJobs:s.unsupportedJobs,activeJobs:s.activeJobs,weeklyJobs:s.weeklyJobs,missingGroupJobs:s.missingGroupJobs,invalidIdentityJobs:s.invalidIdentityJobs,missingSectorJobs:s.missingSectorJobs,recentOccurrences:s.recentOccurrences,occurrenceIdentityRejected:s.occurrenceIdentityRejected,liveResolved:s.liveResolved,liveConflicts:s.liveConflicts,unresolvedGroups,noDates,ambiguous,lowEvidence}};
+ return {detectorVersion:BACKUP_DETECTOR_VERSION,asOf:s.asOf,cycleWeeks:s.cycleWeeks,anchorMonday:s.anchorMonday,rules,roundPatterns,summary:{activeCustomers:s.activeCustomers,missingPostcodes:s.missingPostcodes,eligibleJobs:s.jobs.size,matchedJobs,unknownGroups,unreliableJobs,unsupportedJobs:s.unsupportedJobs,activeJobs:s.activeJobs,weeklyJobs:s.weeklyJobs,missingGroupJobs:s.missingGroupJobs,invalidIdentityJobs:s.invalidIdentityJobs,missingSectorJobs:s.missingSectorJobs,recentOccurrences:s.recentOccurrences,occurrenceIdentityRejected:s.occurrenceIdentityRejected,liveResolved:s.liveResolved,liveConflicts:s.liveConflicts,unresolvedGroups,noDates,ambiguous,lowEvidence,normalRounds:roundPatterns.length-uncertainRounds,uncertainRounds,uncertainAreaSlots:uncertainCells.size,ignoredExceptionVisits,outsideCycleJobs,ambiguousJobPatterns}};
 }

@@ -29,3 +29,8 @@
   [headers.values]
     Content-Security-Policy = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; worker-src 'self'; object-src 'none'"
     Cache-Control = "no-store, max-age=0, must-revalidate"
+
+[[headers]]
+  for = "/assets/backup-round-analysis.js"
+  [headers.values]
+    Cache-Control = "no-store, max-age=0, must-revalidate"
