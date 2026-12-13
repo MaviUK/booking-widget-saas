@@ -1,5 +1,5 @@
 import { SCHEDULE_REASONS } from './scheduling.js?v=next-clean-v1';
-import {customerMatchReasonLabel} from './customer-match-reasons.js?v=match-diagnostics-v1';
+import {customerMatchReasonLabel} from './customer-match-reasons.js?v=property-match-v2';
 // Keep the customer-form dry run separate from real public submissions.
 // No credentials are ever included in iframe messages.
 export const PREVIEW_REQUEST='bookingkit:preview-submit';
@@ -20,6 +20,7 @@ export function previewResultLines(result){
  const labels={matched:'Existing customer found',not_found:'New customer would be created',reactivation_required:'Inactive customer — review required',needs_review:'Customer details or lookup require review'};
  const lines=[labels[result.match]||'Customer matching requires review'];
  if(result.existingOverlap===true)lines.push('An existing job uses a selected service — review required.');
+ if(result.match==='matched'&&result.matchReason)lines.push('Matched by: '+customerMatchReasonLabel(result.matchReason)+' Existing customer details are kept unchanged.');
  if(result.match==='needs_review'||result.match==='reactivation_required')lines.push('Reason: '+customerMatchReasonLabel(result.matchReason||result.reason));
  if(Number.isInteger(result.pagesScanned)&&result.pagesScanned>=0&&result.pagesScanned<=45)lines.push('Customer pages checked: '+result.pagesScanned+'.');
  for(const j of result.jobs){

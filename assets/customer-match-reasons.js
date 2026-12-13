@@ -1,9 +1,11 @@
 /** Fixed owner-facing explanations. No contact data, customer IDs, raw upstream errors or credentials. */
 export const CUSTOMER_MATCH_REASONS=Object.freeze({
   "property_and_name": "One active customer matches the house number, postcode and name.",
+  "property_and_email": "One active customer matches the house number, postcode and email address.",
+  "property_and_phone": "One active customer matches the house number, postcode and phone number.",
   "complete_scan_no_match": "The complete customer scan found no matching account.",
   "multiple_customers_at_property": "More than one Squeegee customer uses this house number and postcode. Check for duplicate or former residents' accounts.",
-  "same_property_different_name": "The house number and postcode match a customer, but the customer name differs.",
+  "same_property_different_name": "The house number and postcode match a customer, but none of the supplied name, email address or phone number confirms that account.",
   "identity_conflict": "Another Squeegee record shares the email address or phone number.",
   "possible_existing_identity": "The email address or phone number matches an existing customer, but the house number and postcode do not match.",
   "incomplete_customer_record": "A potential matching customer has an incomplete or invalid customer reference.",

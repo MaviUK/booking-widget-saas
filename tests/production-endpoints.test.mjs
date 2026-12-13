@@ -40,9 +40,11 @@ test('production matching reads all customer pages and uses private identity cal
  assert.deepEqual(await adapter.match(lookup),{status:'matched',customerId,reason:'property_and_name',pagesScanned:1});
  assert.equal(calls.length,1);
 });
-test('production matching does not accept conflicting customer details',async()=>{
+test('production matching accepts changed contact details only with a corroborating property identity and no other conflicting account',async()=>{
  const adapter=productionSqueegee('fake',{request:async()=>success({customers:[{...customer,email:'other@example.invalid'}],hasMore:false,page:1})});
- assert.deepEqual(await adapter.match(lookup),{status:'needs_review',reason:'customer_contact_mismatch',pagesScanned:1});
+ assert.deepEqual(await adapter.match(lookup),{status:'matched',customerId,reason:'property_and_name',pagesScanned:1});
+ assert.deepEqual(await adapter.match({...lookup,customerName:'Partner'}),{status:'matched',customerId,reason:'property_and_phone',pagesScanned:1});
+ assert.equal((await adapter.match({...lookup,customerName:'Partner',phone:'07700900999'})).status,'needs_review');
 });
 test('production adapter does not equate successful job POST with verified scheduling',async()=>{
  const calls=[];

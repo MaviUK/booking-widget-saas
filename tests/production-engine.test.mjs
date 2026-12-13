@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {planProductionBooking,executeProductionBooking,jobPayload,customerPayload} from '../lib/production-engine.mjs';
-import {matchesProductionCustomer,jobBaseline,identifyPostedJob,productionSqueegee} from '../lib/production-squeegee.mjs';
+import {matchesProductionCustomer,matchesCreatedCustomer,jobBaseline,identifyPostedJob,productionSqueegee} from '../lib/production-squeegee.mjs';
 import {TESTED_SCHEDULE_BASIS} from '../lib/production-schedule.mjs';
 import {productionContext} from '../lib/production-runtime.mjs';
 import {productionLedger} from '../lib/production-ledger.mjs';
@@ -22,9 +22,9 @@ const items=[{serviceId:'black',quantity:2,nextEmptyDate:today},{serviceId:'blue
 const raw={...contact,items};
 const resolveSchedule=async({nextEmptyDate})=>({verified:true,date:nextEmptyDate,jobGroup:group});
 const makePlan=(input=raw,resolver=resolveSchedule)=>planProductionBooking(input,settings,catalogue,resolver);
-function fixture({match='not_found',existing=[],failAt=0,unverifiedAt=0,acceptedSchedule=false,claimKind='reserved',customerTimeout=false,gate=true,stopAfter=0}={}){
+function fixture({match='not_found',existing=[],failAt=0,unverifiedAt=0,acceptedSchedule=false,customerOverrides={},claimKind='reserved',customerTimeout=false,gate=true,stopAfter=0}={}){
  let writes=[],customerPosts=0,jobPosts=0,rows=existing.map(x=>({...x})),states={},customerState='pending',final=null,claims=0,enabled=gate;
- const customer=()=>({_id:cust,name:contact.customerName,address:{addressDescription:'12 Example Rd BT20 1AB'},status:'active',email:contact.email,phoneNumber:contact.phone,jobs:rows});
+ const customer=()=>({_id:cust,name:contact.customerName,address:{addressDescription:'12 Example Rd BT20 1AB'},status:'active',email:contact.email,phoneNumber:contact.phone,...customerOverrides,jobs:rows});
  const ledger={
    async reserve(p){claims++;p.jobs.forEach(j=>states[j.ordinal]={state:'pending'});return {kind:claimKind,id:ref,state:claimKind==='duplicate'?'confirmed':'processing'};},
    async customer(_id,from,to,extra={}){assert.equal(customerState,from);customerState=to;},
@@ -34,7 +34,7 @@ function fixture({match='not_found',existing=[],failAt=0,unverifiedAt=0,accepted
  };
  const api={
    async match(){return {status:match,customerId:cust};},
-   async getCustomer(){return customer();},matchesCustomer:matchesProductionCustomer,baseline:jobBaseline,
+   async getCustomer(){return customer();},matchesCustomer:matchesProductionCustomer,matchesCreatedCustomer,baseline:jobBaseline,
    async createCustomer(payload){assert.equal(customerState,'attempted');customerPosts++;assert.equal(payload.reference,ref);if(customerTimeout)throw Error('timeout');return cust;},
    async createJob(_id,payload){jobPosts++;assert.equal(states[jobPosts].state,'attempted');writes.push(payload);if(jobPosts===failAt)throw Error('timeout');const jobId=id(100+jobPosts);rows.push({_id:jobId,services:payload.services,jobGroup:payload.jobGroup,price:payload.price});return {success:true,data:jobId};},
    async verifyJob(_id,job,before,write){const observed=identifyPostedJob(customer(),job,before,write);if(stopAfter===job.ordinal)enabled=false;return observed?{...observed,scheduleVerified:!acceptedSchedule&&job.ordinal!==unverifiedAt,...(acceptedSchedule?{scheduleAccepted:true}:{})}:null;}
@@ -99,9 +99,12 @@ test('visible job without date/recurrence verification remains uncertain with it
 test('switch off during booking stops subsequent writes and retains verified jobs',async()=>{
  const f=await run({stopAfter:1});assert.equal(f.jobPosts,1);assert.equal(f.result.reason,'partial_success');assert.equal(f.states[1].state,'verified');assert.equal(f.states[2].state,'held');
 });
-test('strict production match flags conflicting contact without overwriting it',()=>{
+test('existing account recheck accepts corroboration but new customer creation retains stricter readback',()=>{
  const row={_id:cust,name:contact.customerName,address:{addressDescription:'12 Example Rd BT20 1AB'},status:'active',email:contact.email,phoneNumber:'+44 7700 900123'};
- assert.equal(matchesProductionCustomer(row,contact),true);assert.equal(matchesProductionCustomer({...row,email:'old@example.invalid'},contact),false);
+ assert.equal(matchesProductionCustomer(row,contact),true);assert.equal(matchesProductionCustomer({...row,email:'old@example.invalid'},contact),true);
+ assert.equal(matchesProductionCustomer({...row,name:'Partner',email:'old@example.invalid'},contact),true);
+ assert.equal(matchesProductionCustomer({...row,name:'Partner',email:'old@example.invalid',phoneNumber:'07700900999'},contact),false);
+ assert.equal(matchesCreatedCustomer(row,contact),true);assert.equal(matchesCreatedCustomer({...row,email:'old@example.invalid'},contact),false);assert.equal(matchesCreatedCustomer({...row,name:'Partner'},contact),false);
  assert.equal(matchesProductionCustomer({...row,status:'inactive'},contact),false);
 });
 test('job GET readback checks service, price, group and new identifier; does not prove date',async()=>{
@@ -155,4 +158,13 @@ test('job readback fails if a prior job disappeared or an unexpected additional 
  assert.equal(identifyPostedJob({jobs:[added]},job,before,{success:true}),null);
  assert.equal(identifyPostedJob({jobs:[old,added,{_id:id(22),services:[s3]}]},job,before,{success:true}),null);
  assert.equal(identifyPostedJob({jobs:[old,added]},job,before,{success:true}).jobId,id(21));
+});
+
+test('matched household receives jobs without creating or modifying its customer account',async()=>{
+ const f=await run({match:'matched',customerOverrides:{name:'Partner',email:'old@example.invalid'}});
+ assert.equal(f.result.status,'confirmed');assert.equal(f.customerPosts,0);assert.equal(f.jobPosts,4);
+});
+test('a newly created customer with conflicting readback does not receive jobs',async()=>{
+ const f=await run({customerOverrides:{name:'Partner'}});
+ assert.equal(f.customerPosts,1);assert.equal(f.jobPosts,0);assert.equal(f.result.reason,'customer_uncertain');
 });
