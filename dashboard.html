@@ -167,7 +167,7 @@
   <label class="check"><input id="form-schedule-same-day" type="checkbox"> Allow new bookings for a clean today</label>
   <div id="backup-round-panel" class="mapping-block field-stack" hidden>
     <h3>Detect your cleaning areas and days</h3>
-    <p class="hint">Choose how many weeks your rota repeats, then select a recent native Squeegee .sqg backup. BookingKit reads it on this device; it does not upload the backup. Current active recurring jobs and their recent scheduled due dates are used to suggest postcode-sector rounds.</p>
+    <p class="hint">Choose how many weeks your rota repeats, then select a recent native Squeegee .sqg backup. BookingKit reads it on this device; it does not upload the backup. Supports up to 65 MB compressed and 500 MB unpacked; large backups may work better on a computer. Current active recurring jobs and their recent scheduled due dates are used to suggest postcode-sector rounds.</p>
     <label>Choose Squeegee backup<input id="backup-round-file" type="file" accept=".sqg,application/octet-stream"></label>
     <div class="field-row"><button type="button" class="button button-primary" id="backup-round-analyze">Detect rounds</button><button type="button" class="button button-outline" id="backup-round-cancel" hidden>Cancel analysis</button></div>
     <progress id="backup-round-progress" max="100" value="0" hidden></progress>
@@ -378,6 +378,6 @@
       </div>
     </section>
   </main>
-  <script type="module" src="/assets/dashboard.js?v=guided-setup-20261213"></script>
+  <script type="module" src="/assets/dashboard.js?v=backup-reader-20261213"></script>
 </body>
 </html>
