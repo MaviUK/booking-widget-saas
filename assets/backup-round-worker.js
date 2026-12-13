@@ -2,7 +2,7 @@
 // Backup contents and IDs never leave this worker. Current assignment IDs
 // may be passed in by the owner dashboard for local reconciliation.
 import SevenZip from './vendor/sqg-7zip/7zz.es6.js';
-import {makeRoundState,acceptRoundRecord,finishRoundAnalysis,backupFresh,reconcileLiveGroups} from './backup-round-analysis.js?v=backup-save-guard';
+import {makeRoundState,acceptRoundRecord,finishRoundAnalysis,backupFresh,reconcileLiveGroups} from './backup-round-analysis.js?v=current-rota-v4';
 import {MAX_ARCHIVE,BackupDiagnostic,findBackupDataFile,expandedSizeLabel,backupDiagnostic} from './backup-archive-safety.js';
 const emit=(stage,percent)=>self.postMessage({type:'progress',stage,percent});
 const MAGIC=[0x37,0x7a,0xbc,0xaf,0x27,0x1c];
@@ -14,7 +14,7 @@ function parseRow(line,state){
  if(t.endsWith(','))t=t.slice(0,-1).trim();
  if(t&&t!==']')acceptRoundRecord(state,JSON.parse(t));
 }
-async function analyze(file,cycleWeeks,groups,stage){
+async function analyze(file,cycleWeeks,groups,stage,areaMode){
  stage.name='file';
  if(!file||!/\.sqg$/i.test(file.name)||file.size<32||file.size>MAX_ARCHIVE)throw new BackupDiagnostic('BK01','Choose a native .sqg backup under 65 MB.');
  emit('Checking the selected backup',2);
@@ -39,7 +39,7 @@ async function analyze(file,cycleWeeks,groups,stage){
  const {name,size,asOf}=findBackupDataFile(lines);
  lines.length=0;
  if(!backupFresh(asOf))throw new BackupDiagnostic('BK09','The backup date '+asOf+' is not within the past 28 days. Choose a current backup.');
- const state=makeRoundState(asOf,cycleWeeks);
+ const state=makeRoundState(asOf,cycleWeeks,undefined,areaMode);
  stage.name='extract';emit('Unpacking '+expandedSizeLabel(size)+' locally — no upload',20);
  const extractResult=zip.callMain(['e','-y',archive,'-o/sqg-out',name]);
  if(typeof extractResult==='number'&&extractResult!==0)throw Error('Archive extract failed.');
@@ -76,9 +76,9 @@ self.onmessage=async e=>{
  if(e.data?.type==='live-rounds'){if(liveReply){const resolve=liveReply;liveReply=null;resolve(e.data);}return;}
  const stage={name:'file'};
  try{
-  const {file,cycleWeeks,groups}=e.data||{};
+  const {file,cycleWeeks,groups,areaMode='postcode'}=e.data||{};
   if(!Array.isArray(groups)||!groups.length)throw new BackupDiagnostic('BK11','No current Squeegee groups were loaded. Verify your connection first.');
-  const result=await analyze(file,cycleWeeks,groups,stage);self.postMessage({type:'complete',result});
+  const result=await analyze(file,cycleWeeks,groups,stage,areaMode);self.postMessage({type:'complete',result});
  }catch(error){
   // Only fixed messages and numeric sizes/dates are returned. Never echo a
   // raw exception that could contain customer or archive data.

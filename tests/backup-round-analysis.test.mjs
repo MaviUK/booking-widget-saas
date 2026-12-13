@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {makeRoundState,acceptRoundRecord,finishRoundAnalysis,postcodeSector,backupFresh,slotFor,reconcileLiveGroups} from '../assets/backup-round-analysis.js';
+import {townKey,townForAddress,townLabel,makeRoundState,acceptRoundRecord,finishRoundAnalysis,postcodeSector,backupFresh,slotFor,reconcileLiveGroups} from '../assets/backup-round-analysis.js';
 import {normaliseSchedule,calculateSchedule,bindCurrentRounds,assertCurrentBackupSchedule,validateBackupProposal,backupSaveMatches} from '../assets/scheduling.js';
 import {createScheduleResolver} from '../lib/production-schedule.mjs';
 import {defaultSettings,normaliseSettings,publicSettings} from '../lib/core.mjs';
@@ -19,7 +19,7 @@ function proposal(){
  const s=state();for(let n=1;n<=3;n++)seed(s,n);for(let n=4;n<=6;n++)seed(s,n,'BT21 0AB',id(2));
  return finishRoundAnalysis(s,groups);
 }
-const policy=p=>normaliseSchedule({mode:'backup',detectorVersion:p.detectorVersion,backupAsOf:p.asOf,cycleWeeks:p.cycleWeeks,anchorMonday:p.anchorMonday,delayDays:0,rounds:p.rules,allowSameDay:true,blockedDates:[]});
+const policy=p=>normaliseSchedule({mode:'backup',areaMode:p.areaMode,detectorVersion:p.detectorVersion,backupAsOf:p.asOf,cycleWeeks:p.cycleWeeks,anchorMonday:p.anchorMonday,delayDays:0,rounds:p.rules,allowSameDay:true,blockedDates:[]});
 test('same weekday can map to different rounds by postcode sector without retaining customer data',()=>{
  const p=proposal();
  assert.equal(p.rules.length,2);assert.equal(p.rules[0].sector,'BT20 4');assert.equal(p.rules[0].evidence,3);assert.equal(p.rules[0].day,0);assert.equal(p.rules[0].week,1);
@@ -103,7 +103,7 @@ test('whole-round phase beats two-week catch-up visits without hard-coding group
  for(let n=24;n<=26;n++)seed(s,n,'BT23 7AA',id(1),{},catchup);
  for(let n=27;n<=32;n++)seed(s,n,'BT23 4AA',id(2));
  const p=finishRoundAnalysis(s,groups);
- assert.equal(p.detectorVersion,3);assert.equal(p.summary.normalRounds,2);
+ assert.equal(p.detectorVersion,4);assert.equal(p.summary.normalRounds,2);
  assert.equal(p.summary.ignoredExceptionVisits,6);assert.equal(p.summary.outsideCycleJobs,3);
  const first=p.rules.filter(r=>r.groupId===id(1));
  assert.deepEqual(first.map(r=>[r.sector,r.week,r.day]),[['BT23 4',3,0],['BT23 5',3,0]]);
@@ -205,4 +205,59 @@ test('readback must match approved version, dates, round IDs, areas and evidence
  assert.equal(backupSaveMatches(s,{...s,rounds:s.rounds.slice(0,1)}),false);
  assert.equal(backupSaveMatches(s,{...s,delayDays:1}),false);
  assert.equal(backupSaveMatches(s,null),false);
+});
+
+test('native round objects and recurring dates override a two-week catch-up without any historical evidence',()=>{
+ const s=state();
+ for(let n=1;n<=4;n++)seed(s,n,'BT23 4AA',null,{rounds:[{_id:id(1),description:'Round 01'}],date:'2026-10-26',frequencyDayOfWeek:1},n===4?[]:['2026-12-07']);
+ const p=finishRoundAnalysis(s,groups);
+ assert.equal(p.rules.length,1);assert.equal(p.rules[0].week,3);assert.equal(p.rules[0].evidence,4);
+ assert.equal(p.summary.configuredJobs,4);assert.equal(p.summary.historyFallbackJobs,0);assert.equal(p.summary.ignoredHistoricalVisits,3);
+ assert.equal(p.summary.liveResolved,0);assert.equal(p.roundPatterns[0].source,'current_jobs');
+});
+test('current configured round dates cannot be overruled by historical-only customers',()=>{
+ const s=state();
+ for(let n=1;n<=3;n++)seed(s,n,'BT23 4AA',null,{rounds:[{_id:id(1)}],date:'2026-11-23'},[]);
+ for(let n=4;n<=12;n++)seed(s,n,'BT23 4AA',id(1),{},['2026-12-07']);
+ const p=finishRoundAnalysis(s,groups);
+ assert.equal(p.rules.length,1);assert.equal(p.rules[0].week,3);assert.equal(p.rules[0].evidence,3);
+ assert.equal(p.summary.historyFallbackJobs,9);
+});
+test('contradictory configured dates, weekdays and multiple round IDs do not create rules',()=>{
+ const s=state();
+ for(let n=1;n<=3;n++)seed(s,n,'BT23 4AA',id(1),{date:'2026-11-23',frequencyDayOfWeek:2},['2026-12-07']);
+ for(let n=4;n<=6;n++)seed(s,n,'BT23 4AA',id(1),{rounds:[{_id:id(2)}],date:'2026-11-23'},[]);
+ const p=finishRoundAnalysis(s,groups);
+ assert.equal(p.rules.length,0);assert.equal(p.summary.configurationConflicts,3);
+});
+test('town parsing recognises structured towns and separates postal towns from administrative areas',()=>{
+ assert.equal(townForAddress({town:'Newtownards'}),'newtownards');
+ assert.equal(townForAddress({addressDescription:'12 Example Road, Bangor, County Down, BT20 4AA, UK'}),'bangor');
+ assert.equal(townForAddress({addressDescription:'12 Example Road, Donaghadee, Ards and North Down, BT21 0AB'}),'donaghadee');
+ assert.equal(townForAddress('12 Example Road, County Down, BT20 4AA'),null);
+ assert.equal(townForAddress('12 Example Road Bangor BT20 4AA'),null);
+ assert.equal(townForAddress('12 Example Road, Example Street, BT20 4AA'),null);
+ assert.equal(townKey('12 Example Road'),null);assert.equal(townLabel('newtownards'),'Newtownards');
+});
+test('town mode uses actual service location, matches town rather than postcode and exposes only approved town names',()=>{
+ const s=makeRoundState(asOf,4,today,'town');
+ for(let n=1;n<=3;n++)seed(s,n,'BT20 4AA',null,{rounds:[{_id:id(1)}],date:'2026-12-07',location:{addressDescription:'12 Synthetic Road, Bangor, County Down, BT20 4AA'}},[]);
+ for(let n=4;n<=6;n++)seed(s,n,'BT20 4AA',null,{rounds:[{_id:id(2)}],date:'2026-11-23',location:{addressDescription:'12 Synthetic Road, Newtownards, Ards and North Down, BT23 4AA'}},[]);
+ const p=finishRoundAnalysis(s,groups),schedule=policy(p);
+ assert.equal(p.areaMode,'town');assert.equal(p.rules.length,2);
+ assert.deepEqual(p.rules.map(r=>r.town),['bangor','newtownards']);assert.ok(p.rules.every(r=>!r.sector));
+ assert.equal(validateBackupProposal(p,4,today,'town'),p);
+ assert.throws(()=>validateBackupProposal(p,4,today,'postcode'),/evidence period/);
+ assert.equal(calculateSchedule(schedule,'2027-01-04',groups,{today,postcode:'BT20 4AA',town:'BANGOR'}).jobGroup,id(1));
+ assert.equal(calculateSchedule(schedule,'2027-01-04',groups,{today,postcode:'BT20 4AA',town:'Newtownards'}).reason,'no_detected_area_round');
+ assert.equal(calculateSchedule(schedule,'2027-01-04',groups,{today,postcode:'BT20 4AA'}).reason,'town_not_matched');
+ const settings=normaliseSettings({...defaultSettings,schedule});
+ const pub=publicSettings(settings);assert.deepEqual(pub.townOptions,['Bangor','Newtownards']);assert.equal(pub.schedule,undefined);
+ assert.ok(!JSON.stringify(pub).includes(id(1)));assert.ok(!JSON.stringify(p).includes('Synthetic Road'));
+});
+test('town matching holds when distinct rounds overlap the same town and weekday',()=>{
+ const s=makeRoundState(asOf,4,today,'town');
+ for(let n=1;n<=6;n++)seed(s,n,'BT20 4AA',n<4?id(1):id(2),{date:'2026-12-07',location:{town:'Bangor'}},[]);
+ const p=finishRoundAnalysis(s,groups);
+ assert.equal(p.rules.length,0);assert.equal(p.summary.ambiguous,1);
 });

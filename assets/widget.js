@@ -1,4 +1,4 @@
-import { PREVIEW_REQUEST, PREVIEW_RESULT, isPreviewResultMessage, previewResultLines } from './preview-bridge.js?v=round-cycle-v3';
+import { PREVIEW_REQUEST, PREVIEW_RESULT, isPreviewResultMessage, previewResultLines } from './preview-bridge.js?v=current-rota-v4';
 import { readFrequency, frequencyLabel } from './frequency.js?v=flex-frequency-20261129';
 import { presentationSettings, selectionLevels, selectionOptions, shouldAutoSelect, shouldHideChoice, bookingSteps, DEFAULT_GROUP_LABEL, DEFAULT_SUBGROUP_LABEL, DEFAULT_FREQUENCY_LABEL } from './booking-layout.js?v=flex-designer-20261129';
 
@@ -398,6 +398,12 @@ function render(data) {
     field('email', 'Email address' + (settings.emailRequired ? ' *' : ''), 'email', settings.emailRequired),
     field('phone', 'Phone number' + (settings.phoneRequired ? ' *' : ''), 'tel', settings.phoneRequired)
   );
+  if(Array.isArray(settings.townOptions)){
+    const town=node('select');town.name='town';town.required=true;town.autocomplete='address-level2';
+    town.append(selectOption('','Choose your town'));
+    for(const name of settings.townOptions)town.append(selectOption(name,name));
+    const label=selectField('Town *',town);label.classList.add('full');details.append(label);
+  }
   if (settings.notesEnabled) details.append(field('notes', 'Comments (optional)', null, false, true));
   const contactInput=name=>details.querySelector('[name="'+name+'"]');
   function syncContactValidity() {
@@ -431,7 +437,7 @@ function render(data) {
   back.type=next.type='button';
   function refreshReview() {
     contactReview.replaceChildren(node('h3','','Contact details'));
-    for (const [key,label] of [['customerName','Name'],['addressLine','Address'],['postcode','Postcode'],['email','Email'],['phone','Phone'],['notes','Notes']]) {
+    for (const [key,label] of [['customerName','Name'],['addressLine','Address'],['postcode','Postcode'],['town','Town'],['email','Email'],['phone','Phone'],['notes','Notes']]) {
       const value=contactInput(key)?.value.trim();
       if (value) {
         const line=node('div','review-detail');
@@ -524,7 +530,7 @@ function render(data) {
     }
     if(termsCheckbox&&!termsCheckbox.checked){termsCheckbox.reportValidity();return;}
     const values = new FormData(form);
-    const booking = Object.fromEntries(['customerName','email','phone','postcode','addressLine','notes']
+    const booking = Object.fromEntries(['customerName','email','phone','postcode','town','addressLine','notes']
       .filter(key => values.has(key)).map(key => [key, values.get(key)]));
     booking.items = basket.selections();
     if(termsCheckbox){booking.termsAccepted=termsCheckbox.checked;booking.termsVersion=settings.termsVersion;}

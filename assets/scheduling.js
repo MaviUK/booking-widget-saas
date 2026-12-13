@@ -1,5 +1,5 @@
 import { emptyDateBounds,ukBookingToday,validateNextEmptyDate } from './booking-date.js';
-import {postcodeSector,backupFresh,mondayOf,slotFor,MAX_BACKUP_RULES,MIN_EVIDENCE,validDate,BACKUP_DETECTOR_VERSION,backupEvidenceWindowStart} from './backup-round-analysis.js?v=backup-save-guard';
+import {postcodeSector,backupFresh,mondayOf,slotFor,MAX_BACKUP_RULES,MIN_EVIDENCE,validDate,BACKUP_DETECTOR_VERSION,backupEvidenceWindowStart,townKey,areaRuleKey,townLabel} from './backup-round-analysis.js?v=current-rota-v4';
 export const WEEKDAYS=Object.freeze(['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday']);
 const DAY=86400000, UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const dateMs=value=>{
@@ -18,24 +18,27 @@ export function normaliseSchedule(input){
  if(!Number.isInteger(cycleWeeks)||cycleWeeks<1||cycleWeeks>8)throw Error('Choose a cycle of 1–8 weeks.');
  if(!Number.isInteger(delayDays)||delayDays<0||delayDays>6)throw Error('Choose 0–6 days after bin collection.');
  const backup=input.mode==='backup';
+ const areaMode=backup?(input.areaMode??'postcode'):null;
+ if(backup&&!['postcode','town'].includes(areaMode))throw Error('Choose postcode or town matching.');
  const anchorMonday=cycleWeeks===1&&!backup?null:input.anchorMonday;
  if((cycleWeeks>1||backup)&&dayIndex(dateMs(anchorMonday))!==0)throw Error('The first day of week 1 must be a Monday.');
  if(!Array.isArray(input.rounds)||input.rounds.length<1||input.rounds.length>(backup?MAX_BACKUP_RULES:cycleWeeks*7))throw Error('Assign at least one cleaning day to a Squeegee round.');
  const seen=new Set();
  const rounds=input.rounds.map(r=>{
   if(!r||!Number.isInteger(r.week)||r.week<1||r.week>cycleWeeks||!Number.isInteger(r.day)||r.day<0||r.day>6||!UUID.test(r.groupId||''))throw Error('Choose a valid Squeegee round for each cleaning day.');
-  const sector=backup&&typeof r.sector==='string'&&/^[A-Z]{1,2}\d[A-Z\d]? \d$/.test(r.sector)?r.sector:null;
-  if(backup&&(!sector||!Number.isSafeInteger(r.evidence)||r.evidence<MIN_EVIDENCE||r.evidence>1000000))throw Error('Invalid detected postcode-sector rule.');
-  const key=(sector||'')+':'+r.week+':'+r.day;
+  const sector=backup&&areaMode==='postcode'&&typeof r.sector==='string'&&/^[A-Z]{1,2}\d[A-Z\d]? \d$/.test(r.sector)?r.sector:null;
+  const town=backup&&areaMode==='town'?townKey(r.town):null;
+  if(backup&&(!(sector||town)||areaMode==='town'&&r.sector!=null||areaMode==='postcode'&&r.town!=null||!Number.isSafeInteger(r.evidence)||r.evidence<MIN_EVIDENCE||r.evidence>1000000))throw Error('Invalid detected area rule.');
+  const key=(sector||town||'')+':'+r.week+':'+r.day;
   if(seen.has(key))throw Error('Only one round per area and cleaning day is supported.');
   seen.add(key);
-  return {week:r.week,day:r.day,groupId:r.groupId.toLowerCase(),label:typeof r.label==='string'?r.label.trim().slice(0,100):'',...(backup?{sector,evidence:r.evidence}:{})};
+  return {week:r.week,day:r.day,groupId:r.groupId.toLowerCase(),label:typeof r.label==='string'?r.label.trim().slice(0,100):'',...(backup?{...(town?{town}:{sector}),evidence:r.evidence}:{})};
  }).sort((a,b)=>a.week-b.week||a.day-b.day);
  const raw=input.blockedDates??[];
  if(!Array.isArray(raw)||raw.length>100)throw Error('Enter up to 100 unavailable cleaning dates.');
  const blockedDates=[...new Set(raw.map(d=>iso(dateMs(d))))].sort();
  if(backup&&(!validDate(input.backupAsOf)||mondayOf(input.backupAsOf)!==anchorMonday))throw Error('Invalid backup date or rota anchor.');
- return {mode:input.mode,cycleWeeks,delayDays,anchorMonday,allowSameDay:input.allowSameDay===true,rounds,blockedDates,...(backup?{backupAsOf:input.backupAsOf,...([2,BACKUP_DETECTOR_VERSION].includes(input.detectorVersion)?{detectorVersion:input.detectorVersion}:{})}:{})};
+ return {mode:input.mode,cycleWeeks,delayDays,anchorMonday,allowSameDay:input.allowSameDay===true,rounds,blockedDates,...(backup?{backupAsOf:input.backupAsOf,...([2,3,BACKUP_DETECTOR_VERSION].includes(input.detectorVersion)?{detectorVersion:input.detectorVersion}:{}),...(input.detectorVersion===BACKUP_DETECTOR_VERSION||input.areaMode!=null?{areaMode}:{})}:{})};
 }
 // Old rules remain readable, but cannot be saved as a new approved rota.
 export const BACKUP_REANALYSIS_MESSAGE='These backup rules were detected by an older version. Reopen Scheduling, detect rounds again, then press Approve and save rounds.';
@@ -44,9 +47,9 @@ export function assertCurrentBackupSchedule(schedule,today=ukBookingToday()){
  if(schedule.detectorVersion!==BACKUP_DETECTOR_VERSION)throw Error(BACKUP_REANALYSIS_MESSAGE);
  if(!backupFresh(schedule.backupAsOf,today))throw Error('Choose a fresh Squeegee backup from the last 28 days before saving rounds.');
 }
-export function validateBackupProposal(proposal,cycleWeeks,today=ukBookingToday()){
+export function validateBackupProposal(proposal,cycleWeeks,today=ukBookingToday(),areaMode='postcode'){
  if(proposal?.detectorVersion!==BACKUP_DETECTOR_VERSION)throw Error('The backup reader is outdated. Refresh the dashboard and detect rounds again.');
- if(proposal.cycleWeeks!==cycleWeeks||!backupFresh(proposal.asOf,today)||
+ if(proposal.areaMode!==areaMode||proposal.cycleWeeks!==cycleWeeks||!backupFresh(proposal.asOf,today)||
     proposal.windowStart!==backupEvidenceWindowStart(proposal.asOf,cycleWeeks)||
     proposal.anchorMonday!==mondayOf(proposal.asOf)||!Array.isArray(proposal.rules))throw Error('The detected evidence period does not match your configured rota. Detect rounds again.');
  return proposal;
@@ -54,11 +57,19 @@ export function validateBackupProposal(proposal,cycleWeeks,today=ukBookingToday(
 function backupComparable(input){
  const s=normaliseSchedule(input);
  if(s.mode!=='backup')return null;
- return JSON.stringify({...s,rounds:s.rounds.map(({label,...r})=>r).sort((a,b)=>a.sector.localeCompare(b.sector)||a.week-b.week||a.day-b.day||a.groupId.localeCompare(b.groupId))});
+ return JSON.stringify({...s,areaMode:s.areaMode??'postcode',rounds:s.rounds.map(({label,...r})=>r).sort((a,b)=>areaRuleKey(a).localeCompare(areaRuleKey(b))||a.week-b.week||a.day-b.day||a.groupId.localeCompare(b.groupId))});
 }
 export function backupSaveMatches(requested,saved){
  try{return requested?.mode==='backup'&&backupComparable(requested)===backupComparable(saved);}
  catch{return false;}
+}
+// Expose only explicitly approved town labels, not round IDs, date
+// patterns, evidence counts or addresses.
+export function approvedTownOptions(schedule){
+ try{
+  const s=normaliseSchedule(schedule);
+  return s.mode==='backup'&&s.areaMode==='town'?[...new Set(s.rounds.map(r=>townLabel(r.town)))].filter(Boolean).sort((a,b)=>a.localeCompare(b)):[];
+ }catch{return [];}
 }
 export function bindCurrentRounds(schedule,groups){
  const s=normaliseSchedule(schedule);
@@ -70,14 +81,15 @@ export function bindCurrentRounds(schedule,groups){
  })};
 }
 // Plans are not independent verification of Squeegee appointment creation.
-export function calculateSchedule(schedule,nextEmptyDate,groups,{today=ukBookingToday(),postcode}={}){
+export function calculateSchedule(schedule,nextEmptyDate,groups,{today=ukBookingToday(),postcode,town}={}){
  const s=normaliseSchedule(schedule);
  const held=reason=>({verified:false,reason});
  if(s.mode==='manual')return held('schedule_not_configured');
  if(s.mode==='backup'&&s.detectorVersion!==BACKUP_DETECTOR_VERSION)return held('backup_reanalysis_required');
  if(s.mode==='backup'&&!backupFresh(s.backupAsOf,today))return held('backup_stale');
- const sector=s.mode==='backup'?postcodeSector(postcode):null;
- if(s.mode==='backup'&&!sector)return held('postcode_not_matched');
+ const townMode=s.mode==='backup'&&s.areaMode==='town';
+ const area=s.mode==='backup'?(townMode?townKey(town):postcodeSector(postcode)):null;
+ if(s.mode==='backup'&&!area)return held(townMode?'town_not_matched':'postcode_not_matched');
  const collection=dateMs(validateNextEmptyDate(nextEmptyDate,today));
  const date=collection+s.delayDays*DAY,cleaningDate=iso(date);
  if(cleaningDate>emptyDateBounds(today).max)return held('outside_booking_window');
@@ -85,14 +97,14 @@ export function calculateSchedule(schedule,nextEmptyDate,groups,{today=ukBooking
  if(s.blockedDates.includes(cleaningDate))return held('unavailable_cleaning_date');
  if(s.cycleWeeks>1&&monday(date)<dateMs(s.anchorMonday))return held('before_cycle_start');
  const week=s.mode==='backup'?slotFor(cleaningDate,s.anchorMonday,s.cycleWeeks).week:s.cycleWeeks===1?1:((Math.round((monday(date)-dateMs(s.anchorMonday))/(7*DAY))%s.cycleWeeks)+1);
- const round=s.rounds.find(r=>r.week===week&&r.day===dayIndex(date)&&(s.mode!=='backup'||r.sector===sector));
+ const round=s.rounds.find(r=>r.week===week&&r.day===dayIndex(date)&&(s.mode!=='backup'||areaRuleKey(r)===area));
  if(!round)return held(s.mode==='backup'?'no_detected_area_round':'no_round_for_cleaning_day');
  const current=groups?.find(g=>g.id.toLowerCase()===round.groupId);
  if(!current)return held('round_not_verified_in_account');
- return {verified:false,date:cleaningDate,jobGroup:round.groupId,groupLabel:current.description,week,...(sector?{sector}:{}),reason:'proposed_schedule_only'};
+ return {verified:false,date:cleaningDate,jobGroup:round.groupId,groupLabel:current.description,week,...(area?(townMode?{town:area}:{sector:area}):{}),reason:'proposed_schedule_only'};
 }
 export const SCHEDULE_REASONS=Object.freeze({
- backup_reanalysis_required:'Reanalyse your backup using the improved round-cycle detector',backup_stale:'Refresh the Squeegee backup (older than 28 days)',postcode_not_matched:'Enter a valid UK postcode',no_detected_area_round:'No unambiguous round detected for this postcode sector and date — review required',
+ backup_reanalysis_required:'Reanalyse your backup using the improved round-cycle detector',backup_stale:'Refresh the Squeegee backup (older than 28 days)',postcode_not_matched:'Enter a valid UK postcode',town_not_matched:'Choose a town covered by this business',no_detected_area_round:'No unambiguous round detected for this area and date — review required',
  schedule_not_configured:'Scheduling rules not set up',outside_booking_window:'Cleaning date outside the booking window',
  same_day_booking_review:'Same-day bookings are not enabled',unavailable_cleaning_date:'Cleaning date is blocked',
  before_cycle_start:'Date is before the configured rota',no_round_for_cleaning_day:'No round mapped for that cleaning day',
