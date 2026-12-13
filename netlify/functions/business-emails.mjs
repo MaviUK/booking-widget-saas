@@ -42,6 +42,7 @@ export default async req=>{
    return response(safe(result[0],business,user));
   }
   if(body.action==='test'){
+   if(globalThis.Netlify?.context?.deploy?.context&&globalThis.Netlify.context.deploy.context!=='production')return response({error:'Send tests from the published BookingKit dashboard.'},403);
    if(body.confirmation!=='SEND SAMPLE EMAIL'||!EMAIL_KINDS.includes(body.kind)||!row?.cipher_text||row.revision!==body.revision)return response({error:'Save the current email settings and choose a template first.'},422);
    // The only test recipient is the authenticated account's confirmed email.
    const recipient=singleEmail(user.email);

@@ -23,7 +23,7 @@ function validateTokens(value){
   if(!EMAIL_VARIABLES.includes(m[1].trim()))throw Error('Unknown email variable: '+m[1].slice(0,50));
  }
  // Malformed markers are rejected instead of silently sending them.
- if(/\{\{|\}\}/.test(value.replace(/\{\{[^{}]*\}\}/g,'')))throw Error('Check the template variable brackets.');
+ if(/\{\{/.test(value.replace(/\{\{[^{}]*\}\}/g,'')))throw Error('Check the template variable brackets.');
 }
 export function normaliseTemplate(input){
  const subject=typeof input?.subject==='string'?input.subject.trim():'';
@@ -34,7 +34,7 @@ export function normaliseTemplate(input){
  if(/\{\{\s*bins\s*\}\}/.test(subject))throw Error('Use {{bins}} in the HTML body, not the subject.');
  // Substitutions are text, not URLs, attributes or CSS. Business-authored
  // HTML can include normal email styling and images.
- if(/<[^>]*\{\{/s.test(html)||/<(?:style|script)\b[^>]*>[\s\S]*?\{\{[\s\S]*?<\/(?:style|script)\s*>/i.test(html))
+ if(/<[^>]*\{\{/s.test(html)||[...html.matchAll(/<(style|script)\b[^>]*>([\s\S]*?)<\/\1\s*>/gi)].some(m=>m[2].includes('{{')))
   throw Error('Place email variables in visible text, not HTML attributes or styles.');
  if(/<\s*\/?\s*(?:script|iframe|frame|frameset|object|embed|form|base|svg|math)\b/i.test(html)||/<\s*meta\b[^>]*http-equiv\s*=/i.test(html))
   throw Error('Use email-safe HTML without scripts, embedded pages, forms or redirects.');
