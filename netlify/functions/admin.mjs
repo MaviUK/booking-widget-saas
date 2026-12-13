@@ -33,7 +33,7 @@ async function clearServiceMappings(businessId) {
   const forms = await db('/form_settings?business_id=eq.' + businessId + '&select=settings');
   const settings = forms?.[0]?.settings;
   if (!Array.isArray(settings?.services)) return;
-  if (!settings.services.some(s => s.squeegeeServiceId) && settings.schedule?.mode !== 'rounds') return;
+  if (!settings.services.some(s => s.squeegeeServiceId) && !['rounds','backup'].includes(settings.schedule?.mode)) return;
   const updated = {
     ...settings,
     schedule: { mode: 'manual' },
@@ -51,7 +51,7 @@ export default async (req) => {
     if (!user) return response({ error: 'Please log in' }, 401);
     if (req.method === 'GET') return response({ businesses: await list(user) });
     if (req.method !== 'POST') return response({ error: 'Method not allowed' }, 405);
-    const body = await readJSON(req, 64000); // Supports up to 100 bounded service settings.
+    const body = await readJSON(req, 160000); // Supports up to 100 bounded service settings.
     if (body.action === 'create_business') {
       const name = String(body.name || '').trim();
       if (name.length < 2 || name.length > 100) return response({ error: 'Enter a business name' }, 400);
@@ -97,7 +97,7 @@ export default async (req) => {
           return response({ error: 'Choose a service ID from the connected Squeegee account.' }, 422);
         }
       }
-      if(settings.schedule.mode==='rounds'&&JSON.stringify(settings.schedule)!==JSON.stringify(normaliseSchedule(previous.schedule))){
+      if(['rounds','backup'].includes(settings.schedule.mode)&&JSON.stringify(settings.schedule)!==JSON.stringify(normaliseSchedule(previous.schedule))){
         const credential=await readCredential(business.id);
         if(!credential?.verified)return response({error:'Verify your Squeegee connection before saving rounds.'},422);
         try{settings.schedule=bindCurrentRounds(settings.schedule,await getSqueegeeJobGroups(credential.apiKey));}
