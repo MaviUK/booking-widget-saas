@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>Business dashboard · BookingKit</title><link rel="stylesheet" href="/assets/styles.css?v=emails-live-20261213">
+  <title>Business dashboard · BookingKit</title><link rel="stylesheet" href="/assets/styles.css?v=guided-setup-20261213">
 </head>
 <body class="dash-body">
   <header class="nav wrap"><a class="brand" href="/"><span class="brand-mark">B</span> BookingKit <span class="brand-suffix">BETA</span></a><nav><a href="/">← Back to website</a><button class="button button-small button-outline" id="signout" hidden>Sign out</button></nav></header>
@@ -61,13 +61,37 @@
           </nav>
           <div id="workspace-notice" class="notice dashboard-notice" role="status" hidden></div>
         </div>
+        <div id="onboarding-nav" class="onboarding-nav" hidden>
+          <div><strong id="onboarding-nav-title"></strong><p id="onboarding-nav-detail" class="hint"></p></div>
+          <div class="onboarding-actions"><button id="onboarding-back" type="button" class="button button-outline">Setup overview</button><button id="onboarding-next" type="button" class="button button-primary">Next step</button></div>
+        </div>
         <section id="pane-overview" class="dashboard-pane" role="tabpanel" aria-labelledby="tab-overview">
 <div class="stats-grid">
           <div class="stat-card"><small>BookingKit access</small><strong id="subscription-status">Free access</strong><span id="subscription-detail">No subscription required</span></div>
           <div class="stat-card"><small>Squeegee</small><strong id="connection-status">Not connected</strong><span>Credentials stored privately</span></div>
-          <div class="stat-card"><small>Booking form</small><strong>Embed ready</strong><span>Configure your form in the tabs</span></div>
+          <div class="stat-card"><small>Booking form</small><strong id="onboarding-form-status">Not set up</strong><span>Configuration is separate from live bookings</span></div>
         </div>
-<div class="panel"><div class="panel-heading"><span class="panel-icon" aria-hidden="true">↗</span><div><h2>Set up your booking form</h2><p>Connect Squeegee, choose services and prices, customise the form, then copy the embed code. Advanced integration tests are not part of normal business setup.</p></div></div><div class="dashboard-shortcuts"><button type="button" data-open-tab="services" class="dashboard-shortcut"><strong>Services & pricing</strong><span>Choose Squeegee services, prices and frequencies.</span></button><button type="button" data-open-tab="layout" class="dashboard-shortcut"><strong>Booking layout</strong><span>Choose selection order, contact fields and booking flow.</span></button><button type="button" data-open-tab="scheduling" class="dashboard-shortcut"><strong>Cleaning schedule</strong><span>Set cleaning days and connect them to your Squeegee rounds.</span></button><button type="button" data-open-tab="appearance" class="dashboard-shortcut"><strong>Appearance</strong><span>Match the form to your website.</span></button><button type="button" data-open-tab="connection" class="dashboard-shortcut"><strong>Squeegee connection</strong><span>Manage and verify your private API key.</span></button><button type="button" data-open-tab="emails" class="dashboard-shortcut"><strong>Emails</strong><span>Connect your Resend account and customise booking emails.</span></button><button type="button" data-open-tab="testing" class="dashboard-shortcut"><strong>Advanced testing</strong><span>Optional integration diagnostics for troubleshooting.</span></button><button type="button" data-open-tab="website" class="dashboard-shortcut"><strong>Website setup</strong><span>Approve domains and copy the embed code.</span></button><button type="button" data-open-tab="preview" class="dashboard-shortcut"><strong>Form preview</strong><span>See your saved customer-facing form.</span></button></div></div>
+<div class="panel setup-guide">
+  <div class="panel-heading"><span class="panel-icon" aria-hidden="true">✓</span><div><h2>Set up your booking form</h2><p>Follow these five steps. Your saved settings determine your progress. BookingKit is free.</p></div></div>
+  <div class="setup-progress-head"><strong id="onboarding-count">0 of 5 steps complete</strong><span id="onboarding-draft-note" class="hint" hidden>Unsaved changes</span></div>
+  <progress id="onboarding-progress" max="5" value="0" aria-label="Booking form setup progress"></progress>
+  <div id="onboarding-steps" class="onboarding-steps"></div>
+  <button id="onboarding-continue" type="button" class="button button-primary">Start setup</button>
+  <p class="hint">Preview checks only the selected test booking, not every route or appointment. Setup progress is not permission to accept live bookings.</p>
+  <div class="setup-optional"><h3>Optional customisation</h3><div class="dashboard-shortcuts">
+    <button type="button" data-open-tab="layout" class="dashboard-shortcut"><strong>Booking layout</strong><span>Choose contact fields, bin selections, comments and terms.</span></button>
+    <button type="button" data-open-tab="appearance" class="dashboard-shortcut"><strong>Appearance</strong><span>Match the form to your website.</span></button>
+    <button type="button" data-open-tab="emails" class="dashboard-shortcut"><strong>Booking emails</strong><span>Connect Resend and customise HTML templates if needed.</span></button>
+  </div></div>
+</div>
+<section class="panel" id="launch-panel">
+  <div class="panel-heading"><span class="panel-icon" aria-hidden="true">↗</span><div><h2>Go live</h2><p id="onboarding-launch">Checking booking availability…</p></div></div>
+  <p id="production-status" class="hint" role="status">Checking engine readiness…</p>
+  <label class="check"><input id="production-enabled" type="checkbox" disabled> Enable automatic Squeegee bookings</label>
+  <button class="button button-outline" type="button" id="production-disable">Disable automatic bookings</button>
+  <p class="hint">Activation is controlled by the verified server-side booking engine, not by this checklist. Embedding the form does not enable live bookings.</p>
+  <button type="button" data-open-tab="testing" class="link-button">Advanced testing and booking history</button>
+</section>
 <section class="panel"><div class="panel-heading"><span class="panel-icon">◎</span><div><h2>Free launch</h2><p>No BookingKit fees or payment details required.</p></div></div><p class="hint">Your own Squeegee account is still required. Live booking availability depends on the Squeegee integration and scheduling checks, not payment.</p></section>
 </section>
         <form id="settings-form" class="dashboard-settings-form" novalidate hidden>
@@ -242,10 +266,7 @@
         <section id="pane-testing" class="dashboard-pane" role="tabpanel" aria-labelledby="tab-testing" hidden>
 <section class="panel">
   <div class="panel-heading"><span class="panel-icon">✓</span><div><h2>Production booking engine</h2><p>Safe multi-bin booking test and booking history.</p></div></div>
-  <p id="production-status" class="hint" role="status">Checking engine readiness…</p>
-  <label class="check"><input id="production-enabled" type="checkbox" disabled> Enable automatic Squeegee bookings</label>
-  <button class="button button-outline" type="button" id="production-disable">Disable automatic bookings</button>
-  <p class="hint">Activation is locked until the platform, API key, mappings and scheduling rules have been verified. Tests below only read Squeegee.</p>
+  <p class="hint">Platform integration diagnostics are not required for ordinary business setup. <button type="button" data-open-tab="overview" class="link-button">Return to setup and booking controls</button>.</p>
   <h3>Multi-bin dry run</h3>
   <p class="hint">Enter customer details in Test customer matching below, then select a service, quantity and next emptying date for each bin line. This is a read-only preview using your saved settings.</p>
   <div id="production-lines" class="field-stack"></div>
@@ -351,12 +372,12 @@
             </section>
 </section>
         <section id="pane-preview" class="dashboard-pane" role="tabpanel" aria-labelledby="tab-preview" hidden>
-<section class="panel preview-panel"><div class="panel-heading"><span class="panel-icon">▣</span><div><h2>Customer booking form</h2><p>See your last saved settings exactly as a customer would. Fill in the form and submit a read-only test to see the planned Squeegee jobs. No real booking is created.</p></div></div><p id="preview-draft-notice" class="hint" hidden>There are unsaved changes. Save form settings to update this preview.</p><button type="button" class="button button-outline" id="reload-preview">Refresh customer form</button><iframe loading="lazy" id="preview-frame" title="Booking form preview" class="preview-frame"></iframe></section>
+<section class="panel preview-panel"><div class="panel-heading"><span class="panel-icon">▣</span><div><h2>Customer booking form</h2><p>See your last saved settings exactly as a customer would. Fill in the form and submit a read-only test to see the planned Squeegee jobs. No real booking is created.</p></div></div><p id="preview-draft-notice" class="hint" hidden>There are unsaved changes. Save form settings to update this preview.</p><p class="hint">Use an address and postcode you are allowed to test in your Squeegee account, and a collection date that fits your rota. This is read-only. A matching existing service or missing round requires review.</p><div class="setup-optional-actions"><button type="button" class="button button-outline" data-open-tab="layout">Edit form layout</button><button type="button" class="button button-outline" data-open-tab="appearance">Edit appearance</button></div><button type="button" class="button button-outline" id="reload-preview">Refresh customer form</button><iframe loading="lazy" id="preview-frame" title="Booking form preview" class="preview-frame"></iframe></section>
 </section>
 
       </div>
     </section>
   </main>
-  <script type="module" src="/assets/dashboard.js?v=emails-live-20261213"></script>
+  <script type="module" src="/assets/dashboard.js?v=guided-setup-20261213"></script>
 </body>
 </html>

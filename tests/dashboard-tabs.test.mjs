@@ -50,7 +50,7 @@ test('dashboard markup keeps each tab, the shared settings form and independent 
     'form-schedule-mode','form-schedule-cycle','form-backup-rules','backup-round-file','backup-round-apply','form-email-required','form-phone-required','form-notes-enabled','squeegee-mapping-list','form-domains','copy-embed','save-form-settings']){
     assert.ok(settings.includes('id="'+id+'"'),id);
   }
-  for(const id of ['key-form','customer-match-form','test-job-service','send-test-job','subscription-status','preview-frame','email-settings-form','email-key','email-html','email-preview']){
+  for(const id of ['key-form','customer-match-form','test-job-service','send-test-job','subscription-status','preview-frame','email-settings-form','email-key','email-html','email-preview','onboarding-progress','onboarding-steps','onboarding-next','production-enabled','production-disable']){
     assert.ok(ids.includes(id),id);
     assert.ok(!settings.includes('id="'+id+'"'),id);
   }
