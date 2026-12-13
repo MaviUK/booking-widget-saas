@@ -4,6 +4,7 @@ import { productionContext,publicControlStatus } from '../../lib/production-runt
 import { planProductionBooking, UUID } from '../../lib/production-engine.mjs';
 import { getSqueegeeServices, getSqueegeeJobGroups } from '../../lib/squeegee.mjs';
 import { productionSqueegee } from '../../lib/production-squeegee.mjs';
+import {buildExistingTest,publicExistingOffer,existingTestRow,existingTestStatus,sendExistingTest,EXISTING_TEST_ACK} from '../../lib/existing-customer-test.mjs';
 import {safeCustomerMatchReason} from '../../assets/customer-match-reasons.js';
 
 export default async req=>{
@@ -16,6 +17,7 @@ export default async req=>{
     const id=business.id;
     const context=await productionContext(id);
     if(body.action==='status')return response({controls:publicControlStatus(context)});
+    if(body.action==='existing_test_status')return response({test:existingTestStatus(await existingTestRow(id)),publicWritesEnabled:false});
     if(body.action==='set_enabled'){
       if(typeof body.enabled!=='boolean')return response({error:'Invalid setting.'},400);
       let approval={};
@@ -40,7 +42,12 @@ export default async req=>{
       })));
       return response({bookings:results});
     }
-    if(body.action==='preview'||body.action==='form_preview'){
+    if(body.action==='preview'||body.action==='form_preview'||body.action==='existing_test_send'){
+      if(body.action==='existing_test_send'){
+        if(body.confirmation!==EXISTING_TEST_ACK||body.acknowledged!==true||!/^[a-f0-9]{64}$/.test(body.offerHash||''))return response({error:'Explicitly confirm the current real test job.'},422);
+        const previous=await existingTestRow(id);
+        if(previous)return response({error:'A real test already exists. Refresh its status; do not resend.',test:existingTestStatus(previous)},409);
+      }
       if(!context.verified||!context.settings)return response({error:'Verify the Squeegee connection first.'},422);
       const key=await decrypt(context.credential);
       const catalogue=await getSqueegeeServices(key);
@@ -53,20 +60,30 @@ export default async req=>{
       // No external record, booking reservation, or customer ID is returned.
       const api=productionSqueegee(key);
       const match=await api.match(plan.identity.lookup);
-      let existingOverlap=null,matchStatus=match.status,matchReason=safeCustomerMatchReason(match.reason),reason;
+      let existingOverlap=null,matchStatus=match.status,matchReason=safeCustomerMatchReason(match.reason),reason,current=null;
       if(match.status==='matched'){
         try{
-          const current=await api.getCustomer(match.customerId);
+          current=await api.getCustomer(match.customerId);
           if(!api.matchesCustomer(current,plan.identity.lookup)){
             matchStatus='needs_review';matchReason=reason='customer_record_changed';
           }else existingOverlap=api.baseline(current).some(j=>j.services.some(s=>plan.jobs.some(p=>p.serviceId===s)));
         }catch{matchStatus='needs_review';matchReason=reason='existing_jobs_unverified';}
       }
+      let existingTestOffer;
+      if(body.action==='form_preview'||body.action==='existing_test_send'){
+        const test=buildExistingTest({context,plan,resolveSchedule,match:{...match,status:matchStatus},current});
+        if(body.action==='existing_test_send'){
+          const {status,...result}=await sendExistingTest({id,context,test,body,key});
+          return response({...result,publicWritesEnabled:false},status);
+        }
+        existingTestOffer=publicExistingOffer(test);
+        if(test.offerHash){const previous=await existingTestRow(id);if(previous)existingTestOffer={message:'A real test already exists. Check its status before doing anything else.',test:existingTestStatus(previous)};}
+      }
       // Preserve the schedule calculation even when identity/jobs require
       // review. These are separate checks and neither permits external writes.
       return response({simulationOnly:true,approvedToWrite:false,match:matchStatus,matchReason,
         ...(Number.isInteger(match.pagesScanned)&&match.pagesScanned>=0&&match.pagesScanned<=45?{pagesScanned:match.pagesScanned}:{}),
-        ...(reason?{reason}:{}),existingOverlap,
+        ...(reason?{reason}:{}),existingOverlap,...(existingTestOffer?{existingTestOffer}:{}),
         jobs:plan.jobs.map(({serviceId,websiteServiceId,jobGroup,...j})=>j),totalPricePence:plan.booking.totalPricePence,controls:publicControlStatus(context)});
     }
     return response({error:'Invalid action.'},400);
