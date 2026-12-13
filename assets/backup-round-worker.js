@@ -2,7 +2,7 @@
 // Backup contents and IDs never leave this worker. Current assignment IDs
 // may be passed in by the owner dashboard for local reconciliation.
 import SevenZip from './vendor/sqg-7zip/7zz.es6.js';
-import {makeRoundState,acceptRoundRecord,finishRoundAnalysis,backupFresh,reconcileLiveGroups} from './backup-round-analysis.js?v=round-cycle-v3';
+import {makeRoundState,acceptRoundRecord,finishRoundAnalysis,backupFresh,reconcileLiveGroups} from './backup-round-analysis.js?v=backup-save-guard';
 import {MAX_ARCHIVE,BackupDiagnostic,findBackupDataFile,expandedSizeLabel,backupDiagnostic} from './backup-archive-safety.js';
 const emit=(stage,percent)=>self.postMessage({type:'progress',stage,percent});
 const MAGIC=[0x37,0x7a,0xbc,0xaf,0x27,0x1c];

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {makeRoundState,acceptRoundRecord,finishRoundAnalysis,postcodeSector,backupFresh,slotFor,reconcileLiveGroups} from '../assets/backup-round-analysis.js';
-import {normaliseSchedule,calculateSchedule,bindCurrentRounds} from '../assets/scheduling.js';
+import {normaliseSchedule,calculateSchedule,bindCurrentRounds,assertCurrentBackupSchedule,validateBackupProposal,backupSaveMatches} from '../assets/scheduling.js';
 import {createScheduleResolver} from '../lib/production-schedule.mjs';
 import {defaultSettings,normaliseSettings,publicSettings} from '../lib/core.mjs';
 const id=n=>String(n).padStart(8,'0')+'-1111-4111-8111-111111111111';
@@ -186,4 +186,23 @@ test('old-only evidence cannot establish an area or round, and version 2 rules r
  const previous=normaliseSchedule({...policy(proposal()),detectorVersion:2});
  assert.equal(previous.detectorVersion,2);
  assert.equal(calculateSchedule(previous,'2027-01-04',groups,{today,postcode:'BT20 4AA'}).reason,'backup_reanalysis_required');
+});
+
+test('current backup approvals have an exact evidence window and old approvals cannot be saved',()=>{
+ const p=proposal(),s=policy(p);
+ assert.doesNotThrow(()=>validateBackupProposal(p,4,today));
+ assert.doesNotThrow(()=>assertCurrentBackupSchedule(s,today));
+ assert.throws(()=>validateBackupProposal({...p,detectorVersion:2},4,today),/outdated/);
+ assert.throws(()=>validateBackupProposal({...p,windowStart:'2026-11-14'},4,today),/evidence period/);
+ assert.throws(()=>validateBackupProposal(p,3,today),/evidence period/);
+ assert.throws(()=>assertCurrentBackupSchedule({...s,detectorVersion:2},today),/older version/);
+ assert.throws(()=>assertCurrentBackupSchedule(s,'2027-01-10'),/fresh/);
+});
+test('readback must match approved version, dates, round IDs, areas and evidence counts',()=>{
+ const s=policy(proposal());
+ assert.equal(backupSaveMatches(s,{...s,rounds:[...s.rounds].reverse().map(r=>({...r,label:'Renamed'}))}),true);
+ assert.equal(backupSaveMatches(s,{...s,detectorVersion:2}),false);
+ assert.equal(backupSaveMatches(s,{...s,rounds:s.rounds.slice(0,1)}),false);
+ assert.equal(backupSaveMatches(s,{...s,delayDays:1}),false);
+ assert.equal(backupSaveMatches(s,null),false);
 });

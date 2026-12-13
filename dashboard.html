@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>Business dashboard · BookingKit</title><link rel="stylesheet" href="/assets/styles.css?v=round-cycle-v3">
+  <title>Business dashboard · BookingKit</title><link rel="stylesheet" href="/assets/styles.css?v=backup-save-guard">
 </head>
 <body class="dash-body">
   <header class="nav wrap"><a class="brand" href="/"><span class="brand-mark">B</span> BookingKit <span class="brand-suffix">BETA</span></a><nav><a href="/">← Back to website</a><button class="button button-small button-outline" id="signout" hidden>Sign out</button></nav></header>
@@ -174,13 +174,13 @@
     <p id="backup-round-status" class="hint" role="status">Select a recent backup and use a verified Squeegee connection.</p>
     <div id="backup-round-proposal" class="field-stack" hidden>
       <h4>Review suggested rounds</h4><p id="backup-round-summary" class="hint"></p>
-      <p class="hint">Week 1 is the Monday of the backup week. The evidence window is shown above. A normal round pattern needs at least three distinct customers and 75% agreement across its dated customer evidence. Each area rule also needs three customers with recent evidence on that pattern and no competing group for the same sector and slot. Review all suggestions; uncertain rounds and areas are held.</p>
+      <p class="hint">Week 1 is the Monday of the backup week. The evidence window is shown above. A normal round pattern needs at least three distinct customers and 75% agreement across its dated customer evidence. Each area rule also needs three customers with recent evidence on that pattern and no competing group for the same sector and slot. Review all suggestions, then approve and save in one step. Uncertain rounds and areas are held. The saved summary identifies the detector version and evidence period.</p>
       <details class="mapping-block"><summary>Detected normal round patterns and exceptions</summary><div id="backup-normal-rounds" class="field-stack"></div></details>
       <div id="backup-round-table" class="backup-round-table"></div>
-      <button id="backup-round-apply" type="button" class="button button-outline">Approve selected rounds</button>
+      <button id="backup-round-apply" type="button" class="button button-outline">Approve and save rounds</button>
     </div>
     <input id="form-backup-rules" type="hidden" value="">
-    <div id="backup-round-saved" class="field-stack" hidden><h4>Approved area rules</h4><p id="backup-round-saved-summary" class="hint"></p><div id="backup-round-saved-table" class="backup-round-table"></div></div>
+    <div id="backup-round-saved" class="field-stack" hidden><h4>Approved area rules / saved status</h4><p id="backup-round-saved-summary" class="hint"></p><div id="backup-round-saved-table" class="backup-round-table"></div></div>
     <p class="hint">Refresh your backup at least every 28 days; weekly is recommended. The proposed rounds do not guarantee service coverage or independently verify dates in Squeegee. Postcode-sector matching, not individual house or street matching, is supported in this version.</p>
   </div>
   <div class="mapping-block" id="manual-round-panel">
@@ -379,6 +379,6 @@
       </div>
     </section>
   </main>
-  <script type="module" src="/assets/dashboard.js?v=round-cycle-v3"></script>
+  <script type="module" src="/assets/dashboard.js?v=backup-save-guard"></script>
 </body>
 </html>

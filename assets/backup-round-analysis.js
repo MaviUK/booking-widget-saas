@@ -31,10 +31,14 @@ function sectorFor(row){
  const address=postcodeSector(typeof a==='string'?a:a?.addressDescription||a?.text||'');
  return explicit&&address&&explicit!==address?null:explicit||address||postcodeSector(row.postcode||'');
 }
+export function backupEvidenceWindowStart(asOf,cycleWeeks){
+ if(!validDate(asOf)||!Number.isInteger(cycleWeeks)||cycleWeeks<1||cycleWeeks>8)throw Error('Invalid backup evidence window.');
+ return iso(ms(asOf)-(cycleWeeks*7-1)*DAY);
+}
 export function makeRoundState(asOf,cycleWeeks,today=ukBookingToday()){
  if(!backupFresh(asOf,today))throw Error('Choose a Squeegee backup from the past 28 days.');
  if(!Number.isInteger(cycleWeeks)||cycleWeeks<1||cycleWeeks>8)throw Error('Choose a valid rota cycle.');
- return {asOf,cycleWeeks,anchorMonday:mondayOf(asOf),windowStart:iso(ms(asOf)-(cycleWeeks*7-1)*DAY),olderOccurrences:0,customers:new Set(),jobs:new Map(),occurrences:new Map(),conflictingJobs:new Set(),records:0,activeCustomers:0,missingPostcodes:0,unsupportedJobs:0,activeJobs:0,weeklyJobs:0,missingGroupJobs:0,invalidIdentityJobs:0,missingSectorJobs:0,recentOccurrences:0,occurrenceIdentityRejected:0,liveResolved:0,liveConflicts:0};
+ return {asOf,cycleWeeks,anchorMonday:mondayOf(asOf),windowStart:backupEvidenceWindowStart(asOf,cycleWeeks),olderOccurrences:0,customers:new Set(),jobs:new Map(),occurrences:new Map(),conflictingJobs:new Set(),records:0,activeCustomers:0,missingPostcodes:0,unsupportedJobs:0,activeJobs:0,weeklyJobs:0,missingGroupJobs:0,invalidIdentityJobs:0,missingSectorJobs:0,recentOccurrences:0,occurrenceIdentityRejected:0,liveResolved:0,liveConflicts:0};
 }
 export function acceptRoundRecord(s,row){
  if(!row||typeof row!=='object')throw Error('Invalid backup record.');
