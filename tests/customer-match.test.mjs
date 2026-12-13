@@ -66,8 +66,8 @@ test('finds an existing active customer without exposing identifiable details', 
   assert.ok(!text.includes('person@example'));
   assert.ok(!text.includes('abc123'));
 });
-test('same address, another name requires review', () => {
-  const result = classifyCustomerMatch({ ...lookup, customerName: 'Different Resident' }, [customer]);
+test('address alone without a matching name, email or phone requires review', () => {
+  const result = classifyCustomerMatch({ ...lookup, customerName: 'Different Resident', email:'different@example.test',phone:'07700900999' }, [customer]);
   assert.deepEqual(result, { status: 'needs_review', reason: 'same_property_different_name' });
 });
 test('two Squeegee accounts at the same property cannot auto-match', () => {
@@ -186,3 +186,33 @@ test('malformed customer page rows never allow a false not-found result', async 
   assert.equal(result.reason, 'malformed_customer_records');
 });
 
+
+test('unique property plus name, email OR phone identifies the existing household account',()=>{
+ const changed={...lookup,customerName:'Other Resident',email:'other@example.test',phone:'07700900999'};
+ for(const [input,reason] of [
+  [{...changed,customerName:lookup.customerName},'property_and_name'],
+  [{...changed,email:lookup.email.toUpperCase()},'property_and_email'],
+  [{...changed,phone:'+44 7700 123456'},'property_and_phone']
+ ])assert.deepEqual(classifyCustomerMatch(input,[customer]),{status:'matched',reason});
+ assert.equal(classifyCustomerMatch(changed,[customer]).status,'needs_review');
+ assert.equal(classifyCustomerMatch({...changed,phone:lookup.phone,addressLine:'13 South Road'},[customer]).status,'needs_review');
+ assert.equal(classifyCustomerMatch({...changed,phone:lookup.phone},[{...customer,status:'inactive'}]).status,'reactivation_required');
+ assert.equal(classifyCustomerMatch({...changed,phone:lookup.phone},[{...customer,status:'unknown'}]).status,'needs_review');
+});
+test('a matching contact cannot override multiple property records or a contact linked to another account',async()=>{
+ const input={...lookup,customerName:'Other Resident',email:'new@example.test'};
+ const other={...customer,_id:'other',address:{formattedAddress:'40 Main Street, BT20 1AB'},name:'Another Name',email:input.email,phoneNumber:'07700900999'};
+ const {request,requests}=mockPages([{customers:[customer],hasMore:true},{customers:[other],hasMore:false}]);
+ const result=await previewCustomerMatch('example-key',input,request);
+ assert.equal(result.status,'needs_review');assert.equal(result.reason,'identity_conflict');assert.deepEqual(requests,[1,2]);
+ assert.equal(classifyCustomerMatch(input,[customer,{...other,address:customer.address}]).reason,'multiple_customers_at_property');
+});
+test('the phone or email match is verified only after the whole list has been checked',async()=>{
+ const input={...lookup,customerName:'Other Resident',email:'new@example.test'};
+ const saved={...customer,address:{formattedAddress:'12 South Road, Bangor BT20 1AB'},phoneNumber:'',phoneNumberOther:lookup.phone};
+ const {request,requests}=mockPages([{customers:[saved],hasMore:true},{customers:[],hasMore:false}]);
+ let matched;
+ const result=await previewCustomerMatch('example-key',input,request,{onMatchedRecord:row=>{matched=row;assert.deepEqual(requests,[1,2]);}});
+ assert.equal(result.reason,'property_and_phone');assert.equal(result.status,'matched');assert.equal(matched._id,saved._id);
+ assert.ok(!JSON.stringify(result).includes(saved._id));
+});

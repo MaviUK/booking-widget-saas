@@ -118,7 +118,7 @@ test('uncertain customer match never attempts detail lookup', async () => {
     return {
       ok: true, status: 200,
       json: async () => ({ success: true, data: {
-        customers: [{ ...customer, name: 'Another Person' }],
+        customers: [{ ...customer, name: 'Another Person',email:'another@example.test',phoneNumber:'07700900999' }],
         hasMore: false, page: 1
       }})
     };
@@ -175,4 +175,11 @@ test('private hook never runs for a customer with existing mapped service', asyn
   });
   assert.equal(result.jobCheck.status, 'duplicate');
   assert.equal(called, false);
+});
+
+test('job inspection still checks the existing account after a partner phone match',async()=>{
+ const partner={...lookup,customerName:'Other Resident',email:'other@example.test'};
+ assert.equal((await previewExistingJobs('test-key',customerId,partner,selectedId,async()=>details())).status,'duplicate');
+ const changed={...customer,phoneNumber:'07700900999'};
+ assert.equal((await previewExistingJobs('test-key',customerId,partner,selectedId,async()=>details(changed))).reason,'customer_identity_changed');
 });
