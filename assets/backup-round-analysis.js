@@ -11,9 +11,9 @@ export const mondayOf=d=>{if(!validDate(d))throw Error('Invalid backup date.');r
 export const slotFor=(d,anchor,cycle)=>({week:((Math.round((ms(mondayOf(d))-ms(anchor))/(7*DAY))%cycle+cycle)%cycle)+1,day:weekday(d)});
 export function postcodeSector(value){
  // Exactly one UK postcode in text. Never retain the full postcode or address.
- const matches=[...String(value||'').toUpperCase().matchAll(/\b([A-Z]{1,2}\d[A-Z\d]?)\s*(\d)[A-Z]{2}\b/g)];
+ const matches=[...String(value||'').toUpperCase().matchAll(/\b([A-Z]{1,2}\d[A-Z\d]?)\s*(\d[A-Z]{2})\b/g)];
  const unique=[...new Set(matches.map(m=>m[1]+' '+m[2]))];
- return unique.length===1?unique[0]:null;
+ return unique.length===1?unique[0].slice(0,-2):null;
 }
 export function backupFresh(asOf,today=ukBookingToday()){
  return validDate(asOf)&&validDate(today)&&ms(asOf)<=ms(today)&&(ms(today)-ms(asOf))/DAY<=MAX_BACKUP_AGE_DAYS;

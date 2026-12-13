@@ -28,3 +28,5 @@ jobs:
           test ! -e dist/netlify
           test ! -e dist/supabase
           test ! -e dist/lib
+          test -f dist/assets/vendor/sqg-7zip/7zz.wasm
+          node scripts/backup-archive-smoke.mjs

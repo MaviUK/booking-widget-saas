@@ -1,0 +1,70 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {makeRoundState,acceptRoundRecord,finishRoundAnalysis,postcodeSector,backupFresh,slotFor} from '../assets/backup-round-analysis.js';
+import {normaliseSchedule,calculateSchedule,bindCurrentRounds} from '../assets/scheduling.js';
+import {createScheduleResolver} from '../lib/production-schedule.mjs';
+import {defaultSettings,normaliseSettings,publicSettings} from '../lib/core.mjs';
+const id=n=>String(n).padStart(8,'0')+'-1111-4111-8111-111111111111';
+const groups=[{id:id(1),description:'Round 01'},{id:id(2),description:'Round 02'}];
+const asOf='2026-12-12',today='2026-12-13';
+function seed(s,n,postcode='BT20 4AA',group=id(1),patch={},dates=['2026-11-09','2026-12-07']){
+ const customer=id(100+n),job=id(200+n);
+ const j={_id:job,customerId:customer,jobGroup:group,frequencyType:2,frequencyInterval:4,...patch};
+ acceptRoundRecord(s,{resourceType:'customers',_id:customer,state:'active',name:'PRIVATE PERSON',email:'private@example.invalid',address:{addressDescription:'12 Private Street '+postcode},jobs:{[job]:j}});
+ for(const date of dates)acceptRoundRecord(s,{resourceType:'joboccurrences',_id:job+date,customerId:customer,jobId:job,status:1,isoDueDate:date,isoCompletedDate:'2026-12-08',notes:'PRIVATE'});
+ return {customer,job};
+}
+const state=()=>makeRoundState(asOf,4,today);
+function proposal(){
+ const s=state();for(let n=1;n<=3;n++)seed(s,n);for(let n=4;n<=6;n++)seed(s,n,'BT21 0AB',id(2));
+ return finishRoundAnalysis(s,groups);
+}
+const policy=p=>normaliseSchedule({mode:'backup',backupAsOf:p.asOf,cycleWeeks:p.cycleWeeks,anchorMonday:p.anchorMonday,delayDays:0,rounds:p.rules,allowSameDay:true,blockedDates:[]});
+test('same weekday can map to different rounds by postcode sector without retaining customer data',()=>{
+ const p=proposal();
+ assert.equal(p.rules.length,2);assert.equal(p.rules[0].sector,'BT20 4');assert.equal(p.rules[0].evidence,3);assert.equal(p.rules[0].day,0);assert.equal(p.rules[0].week,1);
+ assert.equal(p.rules[1].groupId,id(2));assert.equal(p.summary.matchedJobs,6);
+ for(const privateValue of ['PRIVATE PERSON','Private Street','private@example.invalid','BT20 4AA',id(101),id(201)])assert.ok(!JSON.stringify(p).includes(privateValue));
+ const s=policy(p);
+ assert.equal(calculateSchedule(s,'2027-01-04',groups,{today,postcode:'BT20 4BB'}).jobGroup,id(1));
+ assert.equal(calculateSchedule(s,'2027-01-04',groups,{today,postcode:'BT21 0BB'}).jobGroup,id(2));
+ assert.equal(calculateSchedule(s,'2027-01-04',groups,{today,postcode:'BT19 1AA'}).reason,'no_detected_area_round');
+ assert.equal(calculateSchedule(s,'2027-01-05',groups,{today,postcode:'BT20 4AA'}).reason,'no_detected_area_round');
+});
+test('conflicting groups, low evidence, unknown groups and shifted dates do not produce a confident rule',()=>{
+ const s=state();for(let n=1;n<=3;n++)seed(s,n);
+ seed(s,4,'BT20 4BB',id(2));seed(s,5,'BT19 1AA');seed(s,6,'BT23 4AA',id(99));
+ seed(s,7,'BT22 1AA',id(1),{},['2026-11-09','2026-12-08']);
+ const p=finishRoundAnalysis(s,groups);
+ assert.equal(p.rules.length,0);assert.equal(p.summary.ambiguous,1);assert.equal(p.summary.lowEvidence,1);assert.equal(p.summary.unknownGroups,1);assert.equal(p.summary.unreliableJobs,1);
+});
+test('multiple bins from the same property count as one customer, and inactive jobs do not vote',()=>{
+ const s=state(),customer=id(101);
+ const jobs=Object.fromEntries([1,2,3].map(n=>[id(201+n),{_id:id(201+n),customerId:customer,jobGroup:id(1),frequencyType:2,frequencyInterval:4}]));
+ acceptRoundRecord(s,{resourceType:'customers',_id:customer,state:'active',address:'12 Example Road BT20 4AA',jobs});
+ for(const job of Object.keys(jobs))acceptRoundRecord(s,{resourceType:'joboccurrences',_id:job+'2026-12-07',customerId:customer,jobId:job,status:1,isoDueDate:'2026-12-07'});
+ seed(s,8,'BT20 4AA',id(1),{state:'inactive'});
+ assert.equal(finishRoundAnalysis(s,groups).rules.length,0);
+});
+test('freshness, postcode validation and date rotation are deterministic',()=>{
+ assert.equal(postcodeSector('19 Test Road bt20 4aa'),'BT20 4');assert.equal(postcodeSector('SW1A1AA'),'SW1A 1');assert.equal(postcodeSector('BT20 4AA BT20 4BB'),null);
+ assert.equal(backupFresh(asOf,'2027-01-09'),true);assert.equal(backupFresh(asOf,'2027-01-10'),false);assert.equal(backupFresh(asOf,'2026-12-11'),false);
+ assert.deepEqual(slotFor('2026-11-09','2026-12-07',4),{week:1,day:0});
+ const s=policy(proposal());assert.equal(calculateSchedule(s,'2027-01-11',groups,{today:'2027-01-10',postcode:'BT20 4AA'}).reason,'backup_stale');
+});
+test('approved aggregate rules are tenant checked and not exposed to public widgets',()=>{
+ const s=policy(proposal());assert.throws(()=>bindCurrentRounds(s,groups.slice(0,1)),/no longer/);
+ assert.throws(()=>normaliseSchedule({...s,rounds:[{...s.rounds[0],sector:'BT20 4AA'}]}));
+ assert.throws(()=>normaliseSchedule({...s,rounds:[{...s.rounds[0],evidence:2}]}));
+ assert.throws(()=>normaliseSchedule({...s,rounds:[s.rounds[0],{...s.rounds[0],groupId:id(2)}]}));
+ const settings=normaliseSettings({...defaultSettings,schedule:s});
+ assert.deepEqual(settings.schedule,s);assert.equal(publicSettings(settings).schedule,undefined);
+});
+test('booking planner uses postcode without allowing live writes; incompatible recurrence is held',()=>{
+ const settings={schedule:policy(proposal())};
+ const resolver=createScheduleResolver(settings,groups,{today,allowWritePlan:true});
+ const r=resolver({service:{cadence:'four_weekly'},nextEmptyDate:'2027-01-04',booking:{postcode:'BT21 0AA'}});
+ assert.equal(r.verified,false);assert.equal(r.jobGroup,id(2));assert.equal(r.reason,'cadence_not_verified');
+ const weekly=resolver({service:{cadence:'weekly'},nextEmptyDate:'2027-01-04',booking:{postcode:'BT21 0AA'}});
+ assert.equal(weekly.reason,'recurrence_round_conflict');assert.equal(weekly.verified,false);
+});

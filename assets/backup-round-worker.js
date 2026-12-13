@@ -19,7 +19,8 @@ async function analyze(file,cycleWeeks,groups){
  const zip=await SevenZip({locateFile:()=>new URL('./vendor/sqg-7zip/7zz.wasm',import.meta.url).href,print:l=>{if(listing&&lines.length<10000)lines.push(String(l));},printErr:()=>{}});
  const FS=zip.FS;FS.mkdir('/sqg-out');FS.writeFile('/private-backup.sqg',bytes);
  // List before extraction to reject oversized or unexpected archive members.
- zip.callMain(['l','-slt','/private-backup.sqg']);
+ const listResult=zip.callMain(['l','-slt','/private-backup.sqg']);
+ if(typeof listResult==='number'&&listResult!==0)throw Error('Archive list failed.');
  listing=false;
  const members=[];let current=null;
  for(const l of lines.flatMap(x=>x.split(/\r?\n/))){
@@ -31,7 +32,8 @@ async function analyze(file,cycleWeeks,groups){
  if(candidates.length!==1||!Number.isSafeInteger(candidates[0].size)||candidates[0].size<1||candidates[0].size>MAX_DATA)throw Error('Unsupported backup contents or extracted data exceeds 350 MB.');
  const {name,size}=candidates[0],asOf=name.slice(5,15),state=makeRoundState(asOf,cycleWeeks);
  emit('Reading active jobs and scheduled visits on this device',20);
- zip.callMain(['e','-y','/private-backup.sqg','-o/sqg-out',name]);
+ const extractResult=zip.callMain(['e','-y','/private-backup.sqg','-o/sqg-out',name]);
+ if(typeof extractResult==='number'&&extractResult!==0)throw Error('Archive extract failed.');
  const pathname='/sqg-out/'+name,stat=FS.stat(pathname);
  if(stat.size!==size)throw Error('Backup extraction incomplete.');
  FS.unlink('/private-backup.sqg');
